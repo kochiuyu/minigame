@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LineChart, Grid2x2, RotateCcw, Star } from 'lucide-react';
 import { GameConfig } from '../types';
 import { WhatIfMissionBanner, WhatIfMathProofExpander } from './sandbox/GamePedagogyCard';
 import { evaluateGameVerdict, MissionVerdict } from './sandbox/missionEngine';
@@ -457,55 +458,56 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
   const currentVerdict = getCurrentVerdict();
 
   return (
-    <div className="bg-slate-900 text-slate-100 rounded-2xl border border-slate-800 p-4 shadow-xl space-y-4 font-sans text-xs">
+    <div className="bg-[#111827] text-slate-100 rounded-2xl border border-white/[0.08] p-4 sm:p-6 space-y-5 font-sans text-xs">
       {/* Active Game Context & Tool Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-        <div className="flex items-center gap-2.5">
-          <span className="text-2xl p-1 bg-slate-800/80 rounded-xl border border-slate-700/80 shrink-0">
-            {game.icon || '🎯'}
-          </span>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-950/80 text-blue-300 border border-blue-800/60">
-                {game.id === 999 ? 'Custom Tool' : `Game ${getCurriculumNumber(game.id)}`}
-              </span>
-              <h3 className="font-bold text-sm text-white tracking-tight">
-                {game.title}
-              </h3>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1 max-w-xl">
-              {game.purpose || game.keyTakeaway}
-            </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono text-slate-400">
+            <span className="text-sky-400 font-semibold uppercase tracking-wider">
+              {game.id === 999 ? 'Custom Tool' : `Game ${getCurriculumNumber(game.id)}`}
+            </span>
+            {game.category && (
+              <>
+                <span>·</span>
+                <span>{game.category}</span>
+              </>
+            )}
           </div>
+          <h3 className="font-bold text-base sm:text-lg text-slate-50 tracking-tight mt-0.5">
+            {game.title}
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5 line-clamp-1 max-w-2xl">
+            {game.purpose || game.keyTakeaway}
+          </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
           {/* Tab Switcher - Only displayed for games where 2x2 matrix analysis is actually relevant */}
           {isMatrixGame && game.id !== 999 && (
-            <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+            <div className="flex items-center gap-1 bg-[#090d16] p-1 rounded-xl border border-white/[0.08] shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab('game_simulator')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                   activeTab === 'game_simulator'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05]'
                 }`}
               >
-                <span>📈</span>
+                <LineChart className="w-3.5 h-3.5" />
                 <span>Simulation Model</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('matrix_solver')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                   activeTab === 'matrix_solver'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05]'
                 }`}
               >
-                <span>⚖️</span>
-                <span>Custom 2×2 Sandbox</span>
+                <Grid2x2 className="w-3.5 h-3.5" />
+                <span>Custom 2×2 Matrix</span>
               </button>
             </div>
           )}
@@ -515,9 +517,9 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
             type="button"
             onClick={handleResetToDefaults}
             title="Reset all slider values and parameters to their starting positions"
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 shrink-0 shadow-sm"
+            className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 hover:text-white border border-white/[0.1] cursor-pointer transition-colors active:scale-[0.98] flex items-center gap-1.5 shrink-0"
           >
-            <span className="text-sm">↺</span>
+            <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
             <span>Reset to Default</span>
           </button>
         </div>
@@ -535,12 +537,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
       {/* TAB 1: UNIVERSAL 2X2 PAYOFF MATRIX SLIDER & REAL-TIME NASH SOLVER */}
       {/* ========================================================================= */}
       {activeTab === 'matrix_solver' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {/* Preset Buttons: only show cross-game archetypes if in the general Custom Tool (999). For specific games, show current game baseline reset. */}
           {game.id === 999 ? (
-            <div className="flex items-center justify-between flex-wrap gap-2 bg-slate-950/80 p-2.5 rounded-xl border border-slate-800">
-              <span className="text-[11px] font-mono text-slate-400 font-bold uppercase tracking-wider">
-                Canonical 2×2 Archetypes:
+            <div className="flex items-center justify-between flex-wrap gap-2.5 pb-4 border-b border-white/[0.08]">
+              <span className="text-[11px] font-mono text-slate-400 font-semibold uppercase tracking-wider">
+                Canonical 2×2 Archetypes
               </span>
               <div className="flex items-center gap-1.5 flex-wrap">
                 {[
@@ -555,7 +557,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     key={p.key}
                     type="button"
                     onClick={() => loadPreset(p.key)}
-                    className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/80 cursor-pointer transition-all active:scale-95"
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 hover:text-white border border-white/[0.08] cursor-pointer transition-colors"
                   >
                     {p.label}
                   </button>
@@ -563,25 +565,25 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between flex-wrap gap-2 bg-slate-950/70 px-3 py-2 rounded-xl border border-slate-800/80">
-              <span className="text-xs text-slate-300">
-                Matrix parameters for <strong className="text-white">{game.title}</strong>
+            <div className="flex items-center justify-between flex-wrap gap-2 pb-4 border-b border-white/[0.08]">
+              <span className="text-xs text-slate-400">
+                Matrix parameters for <strong className="text-slate-100">{game.title}</strong>
               </span>
               <button
                 type="button"
                 onClick={() => setMatrix(getInitialMatrix())}
-                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/80 cursor-pointer transition-all active:scale-95 flex items-center gap-1"
+                className="min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 hover:text-white border border-white/[0.08] cursor-pointer transition-colors flex items-center gap-1.5"
               >
-                <span>↺</span>
+                <RotateCcw className="w-3 h-3 text-sky-400" />
                 <span>Reset to {game.shortTitle || game.title} Baseline</span>
               </button>
             </div>
           )}
 
           {/* Interactive Payoff Sliders Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Left Column: Live 2D Strategy Phase Map & Payoff Matrix */}
-            <div className="space-y-3">
+            <div className="space-y-5">
               <PhaseSpace2DVisualizer
                 r1Label={matrix.r1Label}
                 r2Label={matrix.r2Label}
@@ -591,13 +593,20 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 b11={matrix.b11} b12={matrix.b12} b21={matrix.b21} b22={matrix.b22}
               />
 
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="text-xs font-bold text-white uppercase tracking-wider">
-                    Interactive Strategic Normal Form
+              <div className="pt-4 border-t border-white/[0.08] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+                    Strategic Normal Form
                   </span>
-                  <span className="text-[10px] font-mono text-amber-400 font-bold">
-                    {pureCount > 0 ? `★ ${pureCount} Pure Nash Found` : 'No Pure Nash (Mixed Only)'}
+                  <span className="text-[11px] font-mono text-amber-400 font-semibold flex items-center gap-1">
+                    {pureCount > 0 ? (
+                      <>
+                        <Star className="w-3 h-3 fill-amber-400" />
+                        <span>{pureCount} Pure Nash Found</span>
+                      </>
+                    ) : (
+                      'No Pure Nash (Mixed Only)'
+                    )}
                   </span>
                 </div>
 
@@ -698,35 +707,35 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
               </div>
 
               {/* Equilibrium Summary Callout */}
-              <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5 text-[11px]">
-                <div className="font-bold text-white flex items-center justify-between">
-                  <span>Equilibrium Structure:</span>
-                  <span className="text-emerald-400 font-mono font-bold">
+              <div className="pt-3 border-t border-white/[0.06] space-y-1 text-xs">
+                <div className="font-semibold text-slate-200 flex items-center justify-between">
+                  <span>Equilibrium Structure</span>
+                  <span className="text-emerald-400 font-mono font-semibold">
                     {pureCount === 1 ? 'Unique Pure Nash' : pureCount > 1 ? 'Multiple Pure Nash' : 'Mixed Strategy Only'}
                   </span>
                 </div>
-                <div className="text-slate-300 text-[10px] leading-relaxed">
+                <p className="text-slate-400 text-[11px] leading-relaxed">
                   {pureCount === 1 && 'Strict dominance or coordination resolves unambiguously to a single stable outcome where neither player can profitably deviate.'}
                   {pureCount > 1 && 'Coordination dilemma exists. Multiple stable pure equilibria require focal points, conventions, or pre-play communication to align.'}
                   {pureCount === 0 && 'Pure conflict / anti-coordination: no pure strategy pair is immune to mutual out-guessing. Players must randomize according to the mixed Nash probabilities below.'}
-                </div>
+                </p>
               </div>
             </div>
             </div>
 
             {/* Payoff Sliders for Real-Time Sensitivity Analysis */}
-            <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-3">
-              <div className="border-b border-slate-800 pb-2 flex items-center justify-between">
-                <span className="text-xs font-bold text-white uppercase tracking-wider">
-                  Real-Time Payoff Sensitivity Sliders
+            <div className="bg-[#090d16]/70 p-4 rounded-xl border border-white/[0.08] space-y-4 self-start">
+              <div className="border-b border-white/[0.08] pb-2.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-100 uppercase tracking-wider">
+                  Payoff Sensitivity Sliders
                 </span>
-                <span className="text-[10px] text-slate-400">Drag to observe instant equilibrium shifts</span>
+                <span className="text-[11px] text-slate-500">Live equilibrium updates</span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 text-[11px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-xs">
                 {/* Player 1 Payoffs */}
-                <div className="space-y-2.5 bg-slate-900/60 p-2.5 rounded-xl border border-blue-900/30">
-                  <div className="text-[10px] font-bold text-blue-400 uppercase tracking-wider border-b border-blue-900/40 pb-1">
+                <div className="space-y-3">
+                  <div className="text-[11px] font-mono font-semibold text-sky-400 uppercase tracking-wider border-b border-white/[0.06] pb-1.5">
                     Player 1 Payoffs (Row)
                   </div>
                   <div>
@@ -780,8 +789,8 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
 
                 {/* Player 2 Payoffs */}
-                <div className="space-y-2.5 bg-slate-900/60 p-2.5 rounded-xl border border-amber-900/30">
-                  <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider border-b border-amber-900/40 pb-1">
+                <div className="space-y-3">
+                  <div className="text-[11px] font-mono font-semibold text-amber-400 uppercase tracking-wider border-b border-white/[0.06] pb-1.5">
                     Player 2 Payoffs (Col)
                   </div>
                   <div>
@@ -837,57 +846,52 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
             </div>
           </div>
 
-          {/* Mixed Strategy Nash Derivation Card */}
-          <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                <span>🎲</span>
-                <span>Mixed Strategy Nash Equilibrium (MSNE) Analytical Solution</span>
+          {/* Mixed Strategy Nash Derivation Strip */}
+          <div className="pt-4 border-t border-white/[0.08] space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <span className="text-xs font-semibold text-slate-100 uppercase tracking-wider">
+                Mixed Strategy Nash Equilibrium (MSNE)
               </span>
-              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
-                hasMixedNE
-                  ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
-                  : 'bg-slate-800 text-slate-400 border-slate-700'
+              <span className={`text-[11px] font-mono font-semibold ${
+                hasMixedNE ? 'text-emerald-400' : 'text-slate-500'
               }`}>
-                {hasMixedNE ? '✓ Valid Interior MSNE Exists' : 'No Interior MSNE in (0, 1)'}
+                {hasMixedNE ? 'Valid Interior MSNE Exists' : 'No Interior MSNE in (0, 1)'}
               </span>
             </div>
 
             {hasMixedNE ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                  <div className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">
-                    Player 1 Mixing Probability: p* = Prob({matrix.r1Label})
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="p-3.5 rounded-xl bg-[#090d16]/70 border border-white/[0.06] space-y-1.5">
+                  <div className="text-[10px] font-mono font-semibold text-sky-400 uppercase tracking-wider">
+                    Player 1 Mixing · Prob({matrix.r1Label})
                   </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-black font-mono text-white">{(pStar * 100).toFixed(1)}%</span>
-                    <span className="text-[10px] text-slate-400 font-mono">(p = {pStar.toFixed(2)})</span>
+                  <div className="flex items-baseline gap-2 tabular-nums">
+                    <span className="text-2xl font-bold font-mono text-white">{(pStar * 100).toFixed(1)}%</span>
+                    <span className="text-[11px] text-slate-400 font-mono">p* = {pStar.toFixed(2)}</span>
                   </div>
-                  <p className="text-[10px] text-slate-300 leading-relaxed">
-                    Set to make Player 2 indifferent between {matrix.c1Label} and {matrix.c2Label}.
-                    <br />
-                    Expected Payoff for Player 2: <strong className="text-amber-400 font-mono">{expPayoffP2InMixed} pts</strong>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    Makes Player 2 indifferent between {matrix.c1Label} and {matrix.c2Label} · Expected Payoff:{' '}
+                    <strong className="text-amber-300 font-mono tabular-nums">{expPayoffP2InMixed} pts</strong>
                   </p>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                  <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">
-                    Player 2 Mixing Probability: q* = Prob({matrix.c1Label})
+                <div className="p-3.5 rounded-xl bg-[#090d16]/70 border border-white/[0.06] space-y-1.5">
+                  <div className="text-[10px] font-mono font-semibold text-amber-400 uppercase tracking-wider">
+                    Player 2 Mixing · Prob({matrix.c1Label})
                   </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-black font-mono text-white">{(qStar * 100).toFixed(1)}%</span>
-                    <span className="text-[10px] text-slate-400 font-mono">(q = {qStar.toFixed(2)})</span>
+                  <div className="flex items-baseline gap-2 tabular-nums">
+                    <span className="text-2xl font-bold font-mono text-white">{(qStar * 100).toFixed(1)}%</span>
+                    <span className="text-[11px] text-slate-400 font-mono">q* = {qStar.toFixed(2)}</span>
                   </div>
-                  <p className="text-[10px] text-slate-300 leading-relaxed">
-                    Set to make Player 1 indifferent between {matrix.r1Label} and {matrix.r2Label}.
-                    <br />
-                    Expected Payoff for Player 1: <strong className="text-blue-400 font-mono">{expPayoffP1InMixed} pts</strong>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    Makes Player 1 indifferent between {matrix.r1Label} and {matrix.r2Label} · Expected Payoff:{' '}
+                    <strong className="text-sky-300 font-mono tabular-nums">{expPayoffP1InMixed} pts</strong>
                   </p>
                 </div>
               </div>
             ) : (
-              <p className="text-[11px] text-slate-400 leading-relaxed bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
-                A valid mixed strategy requires interior probabilities $0 &lt; p^*, q^* &lt; 1$. With the current payoff values, strict dominance eliminates mixed randomization: one action strictly dominates, or pure coordination prevails without needing randomization.
+              <p className="text-xs text-slate-400 leading-relaxed">
+                A valid mixed strategy requires interior probabilities 0 &lt; p*, q* &lt; 1. With the current payoffs, strict dominance or pure coordination prevails without randomization.
               </p>
             )}
           </div>
@@ -904,7 +908,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
       {/* TAB 2: SPECIALIZED GAME SIMULATORS (For continuous & dynamic models) */}
       {/* ========================================================================= */}
       {activeTab === 'game_simulator' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
 
           {/* PRISONER'S DILEMMA (1) */}
           {game.id === 1 && (() => {
@@ -915,41 +919,31 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
             const defectionDominates = pdTemptation >= pdReward && pdPunishment >= pdSucker;
 
             return (
-              <div className="space-y-4 bg-slate-950 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-lg">
+              <div className="space-y-5">
                 {/* Header & Purpose */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-white text-sm sm:text-base tracking-tight">
-                        Prisoner's Dilemma: Payoff Anatomy & Dominance Engine
+                      <h4 className="font-bold text-slate-50 text-sm sm:text-base tracking-tight">
+                        Prisoner's Dilemma · Payoff Anatomy &amp; Dominance Engine
                       </h4>
-                      <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
-                        isStrictPD
-                          ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800/80'
-                          : 'bg-amber-950/80 text-amber-300 border-amber-800/80'
-                      }`}>
-                        {isStrictPD ? '✓ Canonical Dilemma (T > R > P > S)' : '⚠️ Altered Game Structure'}
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono mt-1">
+                      <span className={isStrictPD ? 'text-emerald-400' : 'text-amber-400'}>
+                        {isStrictPD ? 'Canonical Dilemma (T > R > P > S)' : 'Altered Game Structure'}
+                      </span>
+                      <span className="text-slate-600">·</span>
+                      <span className={defectionDominates ? 'text-rose-400' : 'text-emerald-400'}>
+                        {defectionDominates ? 'Defect Strictly Dominates' : 'Cooperation Viable'}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Test why individual rationality leads to collective loss, and see what happens when payoffs change.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 self-start sm:self-auto">
-                    <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg border ${
-                      defectionDominates
-                        ? 'bg-rose-950/80 text-rose-300 border-rose-800/60'
-                        : 'bg-emerald-950/80 text-emerald-300 border-emerald-800/60'
-                    }`}>
-                      {defectionDominates ? 'Defect Strictly Dominates' : 'Cooperation Viable'}
-                    </span>
                   </div>
                 </div>
 
                 {/* Scenario Presets Bar */}
-                <div className="flex items-center justify-between flex-wrap gap-2 bg-slate-900/80 p-2.5 rounded-xl border border-slate-800/80">
-                  <span className="text-[11px] font-mono text-slate-400 font-bold uppercase tracking-wider">
-                    Hypothetical Scenarios:
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="text-[11px] font-mono text-slate-400 font-semibold uppercase tracking-wider">
+                    Scenarios
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <button
@@ -960,7 +954,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                         setPdPunishment(1);
                         setPdSucker(0);
                       }}
-                      className="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] transition-colors cursor-pointer"
                     >
                       Classic Dilemma (T=3, R=2, P=1, S=0)
                     </button>

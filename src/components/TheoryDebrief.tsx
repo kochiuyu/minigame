@@ -1,4 +1,14 @@
 import React from 'react';
+import {
+  SlidersHorizontal,
+  RotateCcw,
+  BarChart3,
+  Lightbulb,
+  Scale,
+  BookOpen,
+  ChevronRight,
+  Building2
+} from 'lucide-react';
 import { BotArchetype, BOT_PROFILES, GameSpecificBot } from '../services/botEngine';
 import { MathFormula, FormattedMathText } from './MathFormula';
 import { GlossaryTerm, AnnotateGlossaryText, formatUnit, pluralWord } from './GlossaryTerm';
@@ -606,185 +616,186 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
   const keyTakeawaySentence = getGameTakeawaySentence(data.gameId);
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 animate-in fade-in slide-in-from-bottom-2 text-slate-100 font-sans">
+    <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-6 animate-in fade-in slide-in-from-bottom-2 text-slate-100 font-sans">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-wider text-blue-400 flex items-center gap-1.5">
-            <span>🎓 Formal Game Theory Debrief</span>
+          <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 flex items-center gap-2">
+            <span className="text-sky-400 font-semibold">Game Theory Debrief</span>
             <span>·</span>
-            <span className="text-slate-400">Experiment Complete</span>
+            <span>Experiment Complete</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-0.5">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-50 tracking-tight mt-1">
             {data.gameTitle}
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Opponent faced:{' '}
-            <span className={`font-bold ${botProfile.color}`}>
-              {botProfile.avatar} {botProfile.name} ({botProfile.title})
+            Opponent:{' '}
+            <span className={`font-semibold ${botProfile.color}`}>
+              {botProfile.name} ({botProfile.title})
             </span>
           </p>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto shrink-0">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={() => onOpenWhatIfSandbox(data.gameId)}
-            className="w-full sm:w-auto min-h-[56px] px-5 py-3.5 rounded-2xl text-base font-bold bg-blue-600 hover:bg-blue-500 text-white transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
-            <span>∫ Test in What-If Sandbox (Game {getCurriculumNumber(data.gameId)})</span>
+            <SlidersHorizontal className="w-4 h-4 shrink-0" />
+            <span>Open What-If Lab (Game {getCurriculumNumber(data.gameId)})</span>
           </button>
           <button
             type="button"
             onClick={onRestartExperiment}
-            className="w-full sm:w-auto min-h-[56px] px-5 py-3.5 rounded-2xl text-base font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors cursor-pointer flex items-center justify-center gap-2"
+            className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 hover:text-white border border-white/[0.1] transition-colors cursor-pointer flex items-center justify-center gap-2"
           >
-            🔄 Restart Experiment
+            <RotateCcw className="w-4 h-4 shrink-0" />
+            <span>Restart</span>
           </button>
         </div>
       </div>
 
-      {/* 1. Exactly one Result Line shown at the very top */}
-      <div className="bg-slate-950 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-md flex items-start gap-3">
-        <span className="text-xl sm:text-2xl shrink-0 mt-0.5">📊</span>
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
-            Match Result ({formatUnit(matchRoundsCount, 'Round')}):
-          </span>
-          <p className="text-base sm:text-lg text-slate-100 font-medium leading-relaxed">
-            {resultSentence}
-          </p>
+      {/* 1. Match Result & Key Takeaway (Flattened Editorial Strip) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-[#090d16]/70 p-4 rounded-xl border border-white/[0.06] flex items-start gap-3">
+          <BarChart3 className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-mono font-semibold text-slate-400 uppercase tracking-wider block mb-1">
+              Match Result · {formatUnit(matchRoundsCount, 'Round')}
+            </span>
+            <p className="text-sm sm:text-[15px] text-slate-100 font-medium leading-relaxed">
+              {resultSentence}
+            </p>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl bg-amber-500/[0.07] border border-amber-500/25 text-slate-100 flex items-start gap-3">
+          <Lightbulb className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1">
+            <span className="font-mono font-semibold text-amber-400 text-[11px] uppercase tracking-wider block mb-1">
+              Key Takeaway
+            </span>
+            <p className="text-sm sm:text-[15px] text-slate-100 font-medium leading-relaxed">
+              <AnnotateGlossaryText text={keyTakeawaySentence} />
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* 2. One Plain-Language Takeaway Sentence of 25 Words or Fewer */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-amber-950/30 border border-amber-600/40 text-slate-100 flex items-start gap-3 shadow-md">
-        <span className="text-2xl sm:text-3xl shrink-0 mt-0.5">💡</span>
-        <div className="min-w-0 flex-1">
-          <span className="font-black text-amber-300 text-xs sm:text-sm uppercase tracking-wider block mb-1">
-            Key Takeaway:
-          </span>
-          <p className="text-base sm:text-lg text-slate-100 font-semibold leading-relaxed">
-            <AnnotateGlossaryText text={keyTakeawaySentence} />
-          </p>
-        </div>
-      </div>
-
-      {/* 3. Counterfactual Comparison / Scoreboard Metrics Cards */}
-      <div className="space-y-2">
-        <div className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400 px-1">
+      {/* 2. Scoreboard Metrics Readout */}
+      <div className="space-y-2.5">
+        <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-400">
           Payoff Comparison vs. Theoretical Benchmarks
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800">
-          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Your Cumulative Payoff</div>
-          <div className="text-2xl font-black text-white font-mono tabular-nums mt-1">
-            {data.playerTotalScore} <span className="text-xs font-normal text-slate-400">pts</span>
-          </div>
-          <div className="text-[11px] text-blue-400 font-semibold mt-1">
-            {efficiency}% of <GlossaryTerm term="pareto-efficiency">Pareto Optimum</GlossaryTerm>
-          </div>
-        </div>
-
-        <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800">
-          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Bot Cumulative Payoff</div>
-          <div className="text-2xl font-black text-slate-200 font-mono tabular-nums mt-1">
-            {data.botTotalScore} <span className="text-xs font-normal text-slate-400">pts</span>
-          </div>
-          <div className={`text-[11px] font-semibold mt-1 ${botProfile.color}`}>
-            {data.playerTotalScore >= data.botTotalScore ? '✓ You outperformed bot' : 'Bot extracted surplus'}
-          </div>
-        </div>
-
-        <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800">
-          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            <GlossaryTerm term="nash-equilibrium">Nash Benchmark</GlossaryTerm>
-          </div>
-          <div className="text-2xl font-black text-amber-400 font-mono tabular-nums mt-1">
-            {data.nashBenchmarkScore} <span className="text-xs font-normal text-slate-400">pts</span>
-          </div>
-          <div className="text-[11px] text-slate-400 font-semibold mt-1">
-            Standard Rational Choice
-          </div>
-        </div>
-
-        <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800">
-          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            <GlossaryTerm term="social-optimum">Social Optimum</GlossaryTerm> (<GlossaryTerm term="pareto-efficiency">Pareto</GlossaryTerm>)
-          </div>
-          <div className="text-2xl font-black text-emerald-400 font-mono tabular-nums mt-1">
-            {data.paretoOptimumScore} <span className="text-xs font-normal text-slate-400">pts</span>
-          </div>
-          <div className="text-[11px] text-emerald-500 font-semibold mt-1">
-            Maximum Group Welfare
-          </div>
-        </div>
-      </div>
-      </div>
-
-      {/* Collapsed 'Go deeper' sections keeping all content reachable */}
-      <div className="space-y-3 pt-1">
-        {/* Go deeper: Equilibrium Prediction Benchmarks & Choice Frequencies */}
-        <details className="group bg-slate-950/90 rounded-2xl border border-slate-800 overflow-hidden transition-all shadow-md">
-          <summary className="min-h-[52px] px-4 sm:px-5 py-3.5 font-bold text-sm sm:text-base text-slate-200 cursor-pointer flex items-center justify-between hover:bg-slate-900 select-none">
-            <div className="flex items-center gap-2.5">
-              <span className="text-lg">⚖️</span>
-              <span>Go deeper: Equilibrium benchmarks & choice frequencies</span>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-[#090d16]/70 p-3.5 rounded-xl border border-white/[0.06]">
+            <div className="text-[10px] font-mono font-semibold text-slate-400 uppercase tracking-wider">Your Payoff</div>
+            <div className="text-2xl font-bold text-white font-mono tabular-nums mt-1">
+              {data.playerTotalScore} <span className="text-xs font-normal text-slate-500">pts</span>
             </div>
-            <span className="text-slate-400 group-open:rotate-90 transition-transform font-mono text-sm">▸</span>
+            <div className="text-[11px] text-sky-400 font-medium mt-1">
+              {efficiency}% of <GlossaryTerm term="pareto-efficiency">Pareto Optimum</GlossaryTerm>
+            </div>
+          </div>
+
+          <div className="bg-[#090d16]/70 p-3.5 rounded-xl border border-white/[0.06]">
+            <div className="text-[10px] font-mono font-semibold text-slate-400 uppercase tracking-wider">Bot Payoff</div>
+            <div className="text-2xl font-bold text-slate-200 font-mono tabular-nums mt-1">
+              {data.botTotalScore} <span className="text-xs font-normal text-slate-500">pts</span>
+            </div>
+            <div className={`text-[11px] font-medium mt-1 ${botProfile.color}`}>
+              {data.playerTotalScore >= data.botTotalScore ? 'You outperformed bot' : 'Bot extracted surplus'}
+            </div>
+          </div>
+
+          <div className="bg-[#090d16]/70 p-3.5 rounded-xl border border-white/[0.06]">
+            <div className="text-[10px] font-mono font-semibold text-slate-400 uppercase tracking-wider">
+              <GlossaryTerm term="nash-equilibrium">Nash Benchmark</GlossaryTerm>
+            </div>
+            <div className="text-2xl font-bold text-amber-400 font-mono tabular-nums mt-1">
+              {data.nashBenchmarkScore} <span className="text-xs font-normal text-slate-500">pts</span>
+            </div>
+            <div className="text-[11px] text-slate-400 font-medium mt-1">
+              Rational Self-Interest
+            </div>
+          </div>
+
+          <div className="bg-[#090d16]/70 p-3.5 rounded-xl border border-white/[0.06]">
+            <div className="text-[10px] font-mono font-semibold text-slate-400 uppercase tracking-wider">
+              <GlossaryTerm term="social-optimum">Social Optimum</GlossaryTerm>
+            </div>
+            <div className="text-2xl font-bold text-emerald-400 font-mono tabular-nums mt-1">
+              {data.paretoOptimumScore} <span className="text-xs font-normal text-slate-500">pts</span>
+            </div>
+            <div className="text-[11px] text-emerald-400/90 font-medium mt-1">
+              Maximum Group Welfare
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Collapsed 'Go deeper' Editorial Disclosure Rows */}
+      <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+        {/* Go deeper: Equilibrium Prediction Benchmarks & Choice Frequencies */}
+        <details className="group">
+          <summary className="min-h-[50px] py-3.5 font-semibold text-sm text-slate-200 cursor-pointer flex items-center justify-between hover:text-white select-none list-none transition-colors">
+            <div className="flex items-center gap-2.5">
+              <Scale className="w-4 h-4 text-sky-400 shrink-0" />
+              <span>Go deeper: Equilibrium benchmarks &amp; choice frequencies</span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-500 group-open:rotate-90 transition-transform" />
           </summary>
-          <div className="p-4 sm:p-5 border-t border-slate-800 space-y-3.5 bg-slate-900/40">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-800/80 pb-2">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                <span>⚖️ Whole Match Decisions vs. Equilibrium Prediction</span>
-                <span className="text-slate-600">·</span>
-                <span className="text-blue-400 font-mono">{formatUnit((data.roundsSummary || []).length, 'Round')} Analyzed</span>
+          <div className="pb-5 pt-1 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
+              <div className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">
+                Whole Match Decisions · <span className="text-sky-400">{formatUnit((data.roundsSummary || []).length, 'Round')} Analyzed</span>
               </div>
-              <div className="text-xs font-mono font-bold text-slate-300">
-                Total Points: <strong className="text-emerald-400">You: {data.playerTotalScore}</strong> vs <strong className={botProfile.color}>{botProfile.name}: {data.botTotalScore}</strong>
+              <div className="text-xs font-mono tabular-nums text-slate-300">
+                Total: <strong className="text-emerald-400">You {data.playerTotalScore}</strong> vs <strong className={botProfile.color}>{botProfile.name} {data.botTotalScore}</strong>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-slate-900/90 p-3 sm:p-3.5 rounded-xl border border-rose-900/50 space-y-1.5">
-                <div className="text-[10px] font-bold text-rose-400 uppercase tracking-wider flex items-center justify-between">
-                  <span><GlossaryTerm term="nash-equilibrium">Equilibrium Prediction Benchmark</GlossaryTerm></span>
-                  <span className="font-mono text-rose-300">Theory</span>
+              <div className="bg-[#090d16]/70 p-3.5 rounded-xl border border-white/[0.06] space-y-1.5">
+                <div className="text-[10px] font-mono font-semibold text-rose-400 uppercase tracking-wider flex items-center justify-between">
+                  <span><GlossaryTerm term="nash-equilibrium">Equilibrium Prediction</GlossaryTerm></span>
+                  <span className="text-slate-500">Theory</span>
                 </div>
-                <div className="text-xs sm:text-sm font-black text-white font-mono leading-snug">
+                <div className="text-xs sm:text-sm font-semibold text-slate-100 font-mono leading-snug">
                   <AnnotateGlossaryText text={wholeMatchStats.equilibriumBenchmark} />
                 </div>
               </div>
 
-              <div className="bg-slate-900/90 p-3 sm:p-3.5 rounded-xl border border-emerald-900/50 space-y-1.5">
-                <div className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider flex items-center justify-between">
-                  <span>Your Actual Choice Frequencies</span>
-                  <span className="font-mono text-emerald-300">{(data.roundsSummary || []).length} {pluralWord((data.roundsSummary || []).length, 'Rd', 'Rds')} Played</span>
+              <div className="bg-[#090d16]/70 p-3.5 rounded-xl border border-white/[0.06] space-y-1.5">
+                <div className="text-[10px] font-mono font-semibold text-emerald-400 uppercase tracking-wider flex items-center justify-between">
+                  <span>Your Choice Frequencies</span>
+                  <span className="text-slate-500">{(data.roundsSummary || []).length} {pluralWord((data.roundsSummary || []).length, 'Rd', 'Rds')}</span>
                 </div>
-                <div className="text-xs sm:text-sm font-black text-white font-mono leading-snug">
+                <div className="text-xs sm:text-sm font-semibold text-slate-100 font-mono leading-snug">
                   {wholeMatchStats.studentFrequencies}
                 </div>
               </div>
             </div>
 
-            <div className="p-3 sm:p-3.5 rounded-xl bg-slate-900/90 border border-blue-900/50 text-xs sm:text-sm text-slate-200 leading-relaxed">
-              <strong className="text-sky-300 font-semibold block sm:inline mb-1 sm:mb-0">Gap Interpretation: </strong>
+            <div className="p-3.5 rounded-xl bg-blue-500/[0.06] border border-blue-500/20 text-xs sm:text-sm text-slate-200 leading-relaxed">
+              <strong className="text-sky-300 font-semibold">Gap Interpretation: </strong>
               <span><AnnotateGlossaryText text={wholeMatchStats.gapSentence} /></span>
             </div>
           </div>
         </details>
 
         {/* Go deeper: Comparative Payoff Bar Chart Against Theoretical Benchmarks */}
-        <details className="group bg-slate-950/90 rounded-2xl border border-slate-800 overflow-hidden transition-all shadow-md">
-          <summary className="min-h-[52px] px-4 sm:px-5 py-3.5 font-bold text-sm sm:text-base text-slate-200 cursor-pointer flex items-center justify-between hover:bg-slate-900 select-none">
+        <details className="group">
+          <summary className="min-h-[50px] py-3.5 font-semibold text-sm text-slate-200 cursor-pointer flex items-center justify-between hover:text-white select-none list-none transition-colors">
             <div className="flex items-center gap-2.5">
-              <span className="text-lg">📊</span>
+              <BarChart3 className="w-4 h-4 text-sky-400 shrink-0" />
               <span>Go deeper: Visual payoff comparison chart</span>
             </div>
-            <span className="text-slate-400 group-open:rotate-90 transition-transform font-mono text-sm">▸</span>
+            <ChevronRight className="w-4 h-4 text-slate-500 group-open:rotate-90 transition-transform" />
           </summary>
-          <div className="p-4 sm:p-5 border-t border-slate-800 bg-slate-900/40">
+          <div className="pb-5 pt-1">
             {(() => {
               const maxScoreVal = Math.max(
                 data.playerTotalScore,
@@ -800,36 +811,31 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
 
               return (
                 <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <span>📊 Comparative Payoff Bar Chart</span>
-                      <span className="text-slate-600">·</span>
-                      <span className="text-blue-400 font-mono">Normalized against Equilibrium Frontiers</span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">
+                      Comparative Payoff Chart · Normalized to Frontier
                     </div>
-                    <div className="text-xs font-mono font-bold">
+                    <div className="text-xs font-mono font-semibold tabular-nums">
                       {diffFromNash >= 0 ? (
-                        <span className="text-emerald-400">▲ +${diffFromNash} above <GlossaryTerm term="nash-equilibrium">Nash Equilibrium</GlossaryTerm></span>
+                        <span className="text-emerald-400">+{diffFromNash} above <GlossaryTerm term="nash-equilibrium">Nash Equilibrium</GlossaryTerm></span>
                       ) : (
-                        <span className="text-rose-400">▼ -${Math.abs(diffFromNash)} below <GlossaryTerm term="nash-equilibrium">Nash Equilibrium</GlossaryTerm></span>
+                        <span className="text-rose-400">-{Math.abs(diffFromNash)} below <GlossaryTerm term="nash-equilibrium">Nash Equilibrium</GlossaryTerm></span>
                       )}
                     </div>
                   </div>
 
-                  <div className="space-y-3 pt-1">
+                  <div className="space-y-3">
                     {/* 1. Student Bar */}
                     <div className="space-y-1">
                       <div className="flex justify-between items-center text-xs">
-                        <span className="font-bold text-white flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full bg-blue-500"></span>
-                          <span>Your Performance</span>
-                        </span>
-                        <span className="font-mono font-bold text-white">
-                          ${data.playerTotalScore} pts
+                        <span className="font-semibold text-slate-100">Your Performance</span>
+                        <span className="font-mono font-semibold text-white tabular-nums">
+                          {data.playerTotalScore} pts
                         </span>
                       </div>
-                      <div className="h-5 bg-slate-900 rounded-lg overflow-hidden border border-slate-800 flex items-center p-0.5">
+                      <div className="h-3 bg-[#090d16] rounded-full overflow-hidden border border-white/[0.06]">
                         <div
-                          className="h-full bg-gradient-to-r from-blue-600 to-blue-400 rounded transition-all duration-700 shadow-sm"
+                          className="h-full bg-blue-500 rounded-full transition-all duration-500"
                           style={{ width: `${calcPercent(data.playerTotalScore)}%` }}
                         />
                       </div>
@@ -838,17 +844,16 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
                     {/* 2. Bot Bar */}
                     <div className="space-y-1">
                       <div className="flex justify-between items-center text-xs">
-                        <span className={`font-semibold flex items-center gap-1.5 ${botProfile.color}`}>
-                          <span className="h-2 w-2 rounded-full bg-slate-400"></span>
-                          <span>{botProfile.name} ({botProfile.title})</span>
+                        <span className={`font-medium ${botProfile.color}`}>
+                          {botProfile.name} ({botProfile.title})
                         </span>
-                        <span className="font-mono font-bold text-slate-300">
-                          ${data.botTotalScore} pts
+                        <span className="font-mono font-semibold text-slate-300 tabular-nums">
+                          {data.botTotalScore} pts
                         </span>
                       </div>
-                      <div className="h-5 bg-slate-900 rounded-lg overflow-hidden border border-slate-800 flex items-center p-0.5">
+                      <div className="h-3 bg-[#090d16] rounded-full overflow-hidden border border-white/[0.06]">
                         <div
-                          className="h-full bg-slate-600 rounded transition-all duration-700"
+                          className="h-full bg-slate-500 rounded-full transition-all duration-500"
                           style={{ width: `${calcPercent(data.botTotalScore)}%` }}
                         />
                       </div>
@@ -857,17 +862,16 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
                     {/* 3. Nash Benchmark Bar */}
                     <div className="space-y-1">
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-amber-400 font-semibold flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full bg-amber-500"></span>
-                          <span><GlossaryTerm term="nash-equilibrium">Nash Equilibrium Benchmark</GlossaryTerm> (Rational Self-Interest)</span>
+                        <span className="text-amber-400 font-medium">
+                          <GlossaryTerm term="nash-equilibrium">Nash Equilibrium Benchmark</GlossaryTerm> (Rational Self-Interest)
                         </span>
-                        <span className="font-mono font-bold text-amber-400">
-                          ${data.nashBenchmarkScore} pts
+                        <span className="font-mono font-semibold text-amber-400 tabular-nums">
+                          {data.nashBenchmarkScore} pts
                         </span>
                       </div>
-                      <div className="h-5 bg-slate-900 rounded-lg overflow-hidden border border-slate-800 flex items-center p-0.5">
+                      <div className="h-3 bg-[#090d16] rounded-full overflow-hidden border border-white/[0.06]">
                         <div
-                          className="h-full bg-amber-600/80 rounded transition-all duration-700 border-r-2 border-amber-300"
+                          className="h-full bg-amber-500/80 rounded-full transition-all duration-500"
                           style={{ width: `${calcPercent(data.nashBenchmarkScore)}%` }}
                         />
                       </div>
@@ -876,17 +880,16 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
                     {/* 4. Pareto Social Optimum Bar */}
                     <div className="space-y-1">
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-emerald-400 font-semibold flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
-                          <span><GlossaryTerm term="pareto-efficiency">Pareto Social Optimum</GlossaryTerm> (Max Group Efficiency)</span>
+                        <span className="text-emerald-400 font-medium">
+                          <GlossaryTerm term="pareto-efficiency">Pareto Social Optimum</GlossaryTerm> (Max Group Efficiency)
                         </span>
-                        <span className="font-mono font-bold text-emerald-400">
-                          ${data.paretoOptimumScore} pts
+                        <span className="font-mono font-semibold text-emerald-400 tabular-nums">
+                          {data.paretoOptimumScore} pts
                         </span>
                       </div>
-                      <div className="h-5 bg-slate-900 rounded-lg overflow-hidden border border-slate-800 flex items-center p-0.5">
+                      <div className="h-3 bg-[#090d16] rounded-full overflow-hidden border border-white/[0.06]">
                         <div
-                          className="h-full bg-emerald-600/80 rounded transition-all duration-700 border-r-2 border-emerald-300"
+                          className="h-full bg-emerald-500/80 rounded-full transition-all duration-500"
                           style={{ width: `${calcPercent(data.paretoOptimumScore)}%` }}
                         />
                       </div>
@@ -899,29 +902,29 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
         </details>
 
         {/* Go deeper: Core Theoretical Model, Equations & Market Design Principles */}
-        <details className="group bg-slate-950/90 rounded-2xl border border-slate-800 overflow-hidden transition-all shadow-md">
-          <summary className="min-h-[52px] px-4 sm:px-5 py-3.5 font-bold text-sm sm:text-base text-slate-200 cursor-pointer flex items-center justify-between hover:bg-slate-900 select-none">
+        <details className="group">
+          <summary className="min-h-[50px] py-3.5 font-semibold text-sm text-slate-200 cursor-pointer flex items-center justify-between hover:text-white select-none list-none transition-colors">
             <div className="flex items-center gap-2.5">
-              <span className="text-lg">📚</span>
-              <span>Go deeper: Formal theory model, equations & market design principles</span>
+              <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
+              <span>Go deeper: Formal theory model, equations &amp; market design</span>
             </div>
-            <span className="text-slate-400 group-open:rotate-90 transition-transform font-mono text-sm">▸</span>
+            <ChevronRight className="w-4 h-4 text-slate-500 group-open:rotate-90 transition-transform" />
           </summary>
-          <div className="p-4 sm:p-5 border-t border-slate-800 space-y-4 bg-slate-900/40">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-slate-900/90 border border-slate-800 shadow-md">
+          <div className="pb-5 pt-1 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl bg-[#090d16]/70 border border-white/[0.06]">
               <div className="min-w-0">
-                <div className="text-[10px] font-mono text-blue-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                  <span>📚 Formal Theory Model</span>
+                <div className="text-[11px] font-mono text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <span>Formal Theory Model</span>
                   <span className="text-slate-600">·</span>
                   <span><AnnotateGlossaryText text={insights.concept} /></span>
                 </div>
-                <h3 className="text-base sm:text-lg font-black text-white mt-0.5 tracking-tight">
-                  Theoretical Foundation & Equilibrium Dynamics
+                <h3 className="text-base font-bold text-slate-50 mt-0.5 tracking-tight">
+                  Theoretical Foundation &amp; Equilibrium Dynamics
                 </h3>
               </div>
-              <div className="bg-slate-950 px-3.5 py-2.5 rounded-xl border border-amber-500/30 text-amber-300 text-xs sm:text-sm font-medium overflow-x-auto max-w-full shadow-inner flex items-center gap-2.5 shrink-0 self-start md:self-auto">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-400/80 border-r border-slate-800 pr-2 select-none shrink-0">
-                  EQUATION
+              <div className="bg-[#111827] px-3.5 py-2.5 rounded-xl border border-amber-500/25 text-amber-300 text-xs sm:text-sm font-medium overflow-x-auto max-w-full flex items-center gap-2.5 shrink-0 self-start md:self-auto">
+                <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-amber-400/80 border-r border-white/[0.08] pr-2.5 select-none shrink-0">
+                  Formula
                 </span>
                 <div className="text-amber-200 text-sm leading-none flex items-center">
                   <MathFormula math={insights.formula} />
@@ -934,17 +937,17 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
             </div>
 
             {/* Key Game Theory Principles list */}
-            <div className="space-y-2 pt-2 border-t border-slate-900">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            <div className="space-y-2.5 pt-2">
+              <div className="text-[11px] font-mono font-semibold text-slate-400 uppercase tracking-wider">
                 Key Formal Principles
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {insights.rulesSummary.map((rule, idx) => {
                   const [head, ...rest] = rule.split(':');
                   return (
-                    <div key={idx} className="bg-slate-900/90 p-3 rounded-xl border border-slate-800/80">
-                      <div className="text-xs font-bold text-white mb-1">{head}:</div>
-                      <div className="text-[11px] text-slate-400 leading-relaxed">
+                    <div key={idx} className="bg-[#090d16]/70 p-3.5 rounded-xl border border-white/[0.06]">
+                      <div className="text-xs font-semibold text-slate-100 mb-1">{head}</div>
+                      <div className="text-xs text-slate-400 leading-relaxed">
                         <FormattedMathText text={rest.join(':')} />
                       </div>
                     </div>
@@ -954,10 +957,10 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
             </div>
 
             {/* Real World Case Study */}
-            <div className="bg-blue-950/30 border border-blue-900/50 p-3.5 rounded-xl flex items-start gap-3 mt-3">
-              <span className="text-lg">🏛️</span>
+            <div className="bg-blue-500/[0.06] border border-blue-500/20 p-3.5 rounded-xl flex items-start gap-3">
+              <Building2 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <div>
-                <div className="text-xs font-bold text-blue-300">Real-World Application & Market Design:</div>
+                <div className="text-xs font-semibold text-sky-300">Real-World Application &amp; Market Design</div>
                 <div className="text-xs text-slate-300 mt-0.5 leading-relaxed">
                   <FormattedMathText text={insights.caseStudy} />
                 </div>
@@ -969,12 +972,12 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
 
       {/* Try Against Another Game Persona */}
       {availableBots.length > 0 && (
-        <div className="bg-slate-950/60 p-3 sm:p-4 rounded-xl border border-slate-800">
-          <div className="text-xs font-bold text-white mb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-            <span>Face a Different Strategic Opponent in this Game:</span>
-            <span className="text-[10px] text-slate-400 font-mono">Swipe horizontally to pick · Touch card to switch</span>
+        <div className="space-y-2.5">
+          <div className="text-xs font-semibold text-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <span>Face a Different Strategic Opponent</span>
+            <span className="text-[11px] text-slate-500 font-mono">Select opponent to replay</span>
           </div>
-          <div className="overflow-x-auto flex gap-3 pb-2 pt-1 touch-pan-x snap-x scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <div className="overflow-x-auto flex gap-3 pb-1 touch-pan-x snap-x scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {availableBots.map(b => {
               const isCurrent = data.botInfo.id === b.id;
               return (
@@ -982,20 +985,20 @@ export const TheoryDebrief: React.FC<TheoryDebriefProps> = ({
                   key={b.id}
                   type="button"
                   onClick={() => onChangeBot(b.id)}
-                  className={`min-h-[56px] min-w-[220px] sm:min-w-[260px] p-3.5 rounded-2xl text-left border-2 transition-all cursor-pointer flex items-center shrink-0 snap-start active:scale-[0.98] ${
+                  className={`min-h-[56px] min-w-[220px] sm:min-w-[250px] p-3 rounded-xl text-left border transition-colors cursor-pointer flex items-center shrink-0 snap-start ${
                     isCurrent
-                      ? `${b.badgeBg} ${b.badgeBorder} border-blue-500 ring-2 ring-blue-400/40 shadow-lg text-white`
-                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
+                      ? 'bg-blue-600/15 border-blue-500/50 text-white'
+                      : 'bg-[#090d16]/70 border-white/[0.08] text-slate-300 hover:text-white hover:border-white/[0.16]'
                   }`}
                 >
                   <div className="flex items-center gap-3 w-full">
-                    <span className="text-3xl shrink-0">{b.avatar}</span>
+                    <span className="text-2xl shrink-0">{b.avatar}</span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-black text-white flex items-center gap-1.5 truncate">
+                      <div className="text-sm font-semibold text-slate-100 flex items-center gap-2 truncate">
                         <span className="truncate">{b.name}</span>
                         {isCurrent && (
-                          <span className="text-[10px] bg-blue-500 text-white font-black px-1.5 py-0.5 rounded-full shrink-0">
-                            Current
+                          <span className="text-[10px] font-mono text-sky-300 uppercase tracking-wider shrink-0">
+                            Active
                           </span>
                         )}
                       </div>

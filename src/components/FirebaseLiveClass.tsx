@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Dices, Sparkles, LogOut } from 'lucide-react';
 import { GoogleAuthProvider, onAuthStateChanged, signInAnonymously, signInWithPopup, signOut } from 'firebase/auth';
 import type { User } from 'firebase/auth';
 import { onValue, ref, remove, runTransaction, serverTimestamp, set, update } from 'firebase/database';
@@ -445,139 +446,152 @@ export function FirebaseLiveClass() {
   const timerLabel = timerSeconds === null ? '' : `${Math.floor(timerSeconds / 60)}:${String(timerSeconds % 60).padStart(2, '0')}`;
   const timerTotalSeconds = (config?.timerMinutes || 0) * 60 + (config?.timerExtraSeconds || 0);
   const timerPercent = timerSeconds === null || timerTotalSeconds === 0 ? 0 : Math.min(100, timerSeconds / timerTotalSeconds * 100);
-  const clearControls = config && <div className="rounded-xl border border-red-800 bg-red-950/30 p-4 space-y-3">
-    <h3 className="font-bold">Clear class data</h3>
-    <p className="text-sm text-slate-300">This erases the class report, student aliases, choices, and scores from Firebase. Students will lose access to their reports. You can then start a new class.</p>
+  const clearControls = config && <div className="rounded-xl border border-rose-500/25 bg-rose-500/[0.06] p-4 space-y-3">
+    <h3 className="font-semibold text-rose-200 text-sm">Clear class data</h3>
+    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">This erases the class report, student aliases, choices, and scores from Firebase. Students will lose access to their reports. You can then start a new class.</p>
     {confirmClear ? <div className="space-y-3" role="group" aria-label="Confirm clearing class data">
-      <p className="font-semibold text-red-200">Clear this class permanently?</p>
-      <div className="flex flex-wrap gap-3">
-        <button type="button" disabled={busy} onClick={() => run(async () => { await remove(ref(db, ROOT)); setConfirmClear(false); })} className="rounded-lg bg-red-700 px-4 py-2 font-bold disabled:opacity-50">Yes, clear class data</button>
-        <button type="button" disabled={busy} onClick={() => setConfirmClear(false)} className="rounded-lg border border-slate-500 px-4 py-2 disabled:opacity-50">Cancel</button>
+      <p className="font-semibold text-rose-200 text-sm">Clear this class permanently?</p>
+      <div className="flex flex-wrap gap-2.5">
+        <button type="button" disabled={busy} onClick={() => run(async () => { await remove(ref(db, ROOT)); setConfirmClear(false); })} className="min-h-[40px] rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-50">Yes, clear class data</button>
+        <button type="button" disabled={busy} onClick={() => setConfirmClear(false)} className="min-h-[40px] rounded-xl border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] px-4 py-2 text-sm font-medium text-slate-200 transition-colors cursor-pointer disabled:opacity-50">Cancel</button>
       </div>
-    </div> : <button type="button" disabled={busy} onClick={() => setConfirmClear(true)} className="rounded-lg border border-red-500 px-4 py-2 font-bold text-red-100 disabled:opacity-50">{config.phase === 'finished' ? 'Clear finished class' : 'End class and clear data'}</button>}
+    </div> : <button type="button" disabled={busy} onClick={() => setConfirmClear(true)} className="min-h-[40px] rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-4 py-2 text-sm font-semibold text-rose-200 transition-colors cursor-pointer disabled:opacity-50">{config.phase === 'finished' ? 'Clear finished class' : 'End class and clear data'}</button>}
   </div>;
 
   return (
-    <section className="mx-auto mt-6 max-w-4xl space-y-5 text-slate-100">
-      <div className="rounded-2xl border border-slate-700 bg-slate-900 p-5 sm:p-7">
-        <p className="text-sm font-bold text-blue-300">Live Class</p>
-        <h1 className="mt-1 text-2xl font-black">{config?.phase === 'finished' ? 'Class complete' : config ? game.title : 'Live Class'}</h1>
-        <p className="mt-2 text-sm text-slate-300">{config ? `Round ${round}${config.totalRounds ? ` of ${config.totalRounds}` : ''} · ${config.phase === 'lobby' ? 'Waiting for students' : config.phase === 'playing' ? 'In progress' : config.phase === 'revealed' ? 'Results ready' : 'Final report ready'}` : 'Join a class round or practice privately against a random bot.'}</p>
-        {config && <details className="mt-3 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-sm">
-          <summary className="cursor-pointer font-semibold text-blue-200">Game rules and scoring</summary>
-          <p className="mt-2 text-slate-300">{game.rules}</p>
-          {!(game.id === 20 && config.phase === 'playing') && <p className="mt-2 text-slate-300">{game.payoffs}</p>}
+    <section className="mx-auto max-w-4xl space-y-5 text-slate-100 pb-10">
+      {/* Unboxed Live Class Header */}
+      <div className="pb-4 border-b border-white/[0.08] space-y-2">
+        <p className="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-semibold">Live Class</p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-slate-50 tracking-tight">{config?.phase === 'finished' ? 'Class complete' : config ? game.title : 'Live Classroom Session'}</h1>
+        <p className="text-sm text-slate-400">{config ? `Round ${round}${config.totalRounds ? ` of ${config.totalRounds}` : ''} · ${config.phase === 'lobby' ? 'Waiting for students' : config.phase === 'playing' ? 'In progress' : config.phase === 'revealed' ? 'Results ready' : 'Final report ready'}` : 'Join an instructor-led round or practice privately against a random bot.'}</p>
+        {config && <details className="mt-3 rounded-xl border border-white/[0.08] bg-[#111827] px-4 py-2.5 text-sm">
+          <summary className="cursor-pointer font-semibold text-sky-300">Game rules and scoring</summary>
+          <p className="mt-2.5 text-slate-300 leading-relaxed">{game.rules}</p>
+          {!(game.id === 20 && config.phase === 'playing') && <p className="mt-2 text-slate-400 leading-relaxed">{game.payoffs}</p>}
         </details>}
       </div>
 
-      {error && <p role="alert" className="rounded-lg border border-red-600 bg-red-950 p-3 text-red-200">{error}</p>}
+      {error && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-rose-200">{error}</p>}
 
-      {user?.isAnonymous && config?.phase === 'playing' && timerSeconds !== null && <div className={`space-y-2 rounded-xl border p-4 ${timerSeconds === 0 ? 'border-amber-500 bg-amber-950/40 text-amber-100' : 'border-blue-700 bg-blue-950/40 text-blue-100'}`} role="timer">
-        <p className="text-sm font-semibold">Time remaining</p>
-        <p className="text-3xl font-black tabular-nums">{timerLabel}{timerSeconds === 0 ? ' · Time is up' : ''}</p>
-        <div className="h-2 overflow-hidden rounded-full bg-slate-700" aria-hidden="true"><div className="h-full bg-current transition-[width] duration-1000" style={{ width: `${timerPercent}%` }} /></div>
-        <p className="text-sm">The instructor decides when to advance or reveal. You can still submit while this round is open.</p>
+      {user?.isAnonymous && config?.phase === 'playing' && timerSeconds !== null && <div className={`space-y-2 rounded-xl border p-4 ${timerSeconds === 0 ? 'border-amber-500/35 bg-amber-500/[0.08] text-amber-100' : 'border-sky-500/30 bg-sky-500/[0.07] text-sky-100'}`} role="timer">
+        <p className="text-xs font-mono uppercase tracking-wider opacity-80">Time remaining</p>
+        <p className="text-3xl font-bold font-mono tabular-nums">{timerLabel}{timerSeconds === 0 ? ' · Time is up' : ''}</p>
+        <div className="h-1.5 overflow-hidden rounded-full bg-[#090d16]" aria-hidden="true"><div className="h-full bg-current transition-[width] duration-1000" style={{ width: `${timerPercent}%` }} /></div>
+        <p className="text-xs text-slate-300">The instructor decides when to advance or reveal. You can still submit while this round is open.</p>
       </div>}
 
       {!user && (
-        <div className="space-y-3 rounded-2xl border border-blue-700 bg-slate-900 p-5">
-          <h2 className="text-lg font-bold">Join a class round</h2>
-          <label htmlFor="live-alias" className="block text-sm font-bold">Classroom alias</label>
-          <input id="live-alias" value={alias} maxLength={30} onChange={event => saveAlias(event.target.value)} aria-describedby="alias-help" placeholder="Choose an alias (no student ID)" className="w-full rounded-lg bg-slate-950 border border-slate-600 p-3 text-white" />
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => saveAlias(randomStudentAlias())} className="rounded-lg bg-slate-700 px-4 py-2 font-semibold">🎲 Random alias</button>
-            <button type="button" disabled={!alias.trim()} onClick={() => saveAlias(shuffleAliasIcon(alias))} className="rounded-lg bg-slate-700 px-4 py-2 font-semibold disabled:opacity-50">✨ New icon</button>
+        <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#111827] p-5 sm:p-6">
+          <div className="space-y-1">
+            <h2 className="text-lg font-bold text-slate-50">Join a class round</h2>
+            <p id="alias-help" className="text-xs sm:text-sm text-slate-400">Pick a random classroom alias or type your own before joining (no student ID required).</p>
           </div>
-          <p id="alias-help" className="text-sm text-slate-300">Get an icon and one-word name, shuffle again, or type your own before joining.</p>
-          <button disabled={busy || !alias.trim()} onClick={() => run(() => signInAnonymously(auth))} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">Join as student</button>
-          <div className="border-t border-slate-700 pt-3">
-            <button disabled={busy} onClick={() => run(() => signInWithPopup(auth, new GoogleAuthProvider()))} className="rounded-lg bg-purple-600 px-4 py-3 font-bold disabled:opacity-50">Instructor: sign in with Google</button>
+          <div className="space-y-2">
+            <label htmlFor="live-alias" className="block text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">Classroom alias</label>
+            <input id="live-alias" value={alias} maxLength={30} onChange={event => saveAlias(event.target.value)} aria-describedby="alias-help" placeholder="e.g. Clever Fox" className="w-full rounded-xl bg-[#090d16] border border-white/[0.12] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none transition-colors" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => saveAlias(randomStudentAlias())} className="min-h-[40px] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer flex items-center gap-1.5"><Dices className="w-3.5 h-3.5 text-sky-400" /><span>Random alias</span></button>
+            <button type="button" disabled={!alias.trim()} onClick={() => saveAlias(shuffleAliasIcon(alias))} className="min-h-[40px] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 text-amber-400" /><span>New icon</span></button>
+          </div>
+          <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-3">
+            <button disabled={busy || !alias.trim()} onClick={() => run(() => signInAnonymously(auth))} className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">Join as student</button>
+            <button disabled={busy} onClick={() => run(() => signInWithPopup(auth, new GoogleAuthProvider()))} className="min-h-[44px] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors cursor-pointer disabled:opacity-40">Instructor sign in (Google)</button>
           </div>
         </div>
       )}
 
       {user && !instructor && !user.isAnonymous && (
-        <div className="space-y-3 rounded-2xl border border-amber-700 bg-amber-950/30 p-5">
-          <p>This Google account is not the instructor account.</p>
-          <button onClick={leave} className="rounded-lg bg-slate-700 px-4 py-2">Sign out</button>
+        <div className="space-y-3 rounded-2xl border border-amber-500/30 bg-amber-500/[0.07] p-5">
+          <p className="text-sm text-amber-100">This Google account is not the instructor account.</p>
+          <button onClick={leave} className="min-h-[40px] rounded-xl bg-white/[0.08] hover:bg-white/[0.14] px-4 py-2 text-sm font-semibold text-white cursor-pointer transition-colors">Sign out</button>
         </div>
       )}
 
       {user && (user.isAnonymous || instructor) && (
-        <div className="space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-5">
-          <div className="flex flex-wrap justify-between gap-3 items-center">
-            <p className="text-sm text-slate-300">{instructor ? 'Instructor' : `Student: ${participant?.alias || alias.trim() || 'Guest'}`}</p>
-            <button onClick={leave} disabled={busy} className="text-sm underline text-slate-300 disabled:opacity-50">Leave</button>
+        <div className="space-y-5 rounded-2xl border border-white/[0.08] bg-[#111827] p-5 sm:p-6">
+          <div className="flex flex-wrap justify-between gap-3 items-center pb-3.5 border-b border-white/[0.08]">
+            <p className="text-xs font-mono uppercase tracking-wider text-slate-400">{instructor ? <span className="text-sky-400 font-semibold">Instructor Console</span> : <>Student · <span className="text-slate-100 font-semibold">{participant?.alias || alias.trim() || 'Guest'}</span></>}</p>
+            <button onClick={leave} disabled={busy} className="text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"><LogOut className="w-3.5 h-3.5" /><span>Leave</span></button>
           </div>
 
           {instructor ? (
             <>
-              <p className="font-semibold">{config ? config.phase === 'finished' ? `All ${config.totalRounds} rounds complete` : `Round ${round}${config.totalRounds ? ` of ${config.totalRounds}` : ''} · ${config.phase === 'lobby' ? 'Waiting for students' : config.phase === 'playing' ? 'Collecting choices' : 'Results revealed'}` : 'No active class'}</p>
+              <p className="font-semibold text-slate-100">{config ? config.phase === 'finished' ? `All ${config.totalRounds} rounds complete` : `Round ${round}${config.totalRounds ? ` of ${config.totalRounds}` : ''} · ${config.phase === 'lobby' ? 'Waiting for students' : config.phase === 'playing' ? 'Collecting choices' : 'Results revealed'}` : 'No active class'}</p>
               {config && config.phase !== 'finished' && <ClassJoinQr key={config.phase} defaultOpen={config.phase === 'lobby'} />}
-              {legacyClass && <p className="text-sm text-amber-200">This class began before round limits were added. It can continue as before; start a new class to set a round limit and save a final report.</p>}
+              {legacyClass && <p className="text-xs sm:text-sm text-amber-200">This class began before round limits were added. It can continue as before; start a new class to set a round limit and save a final report.</p>}
               {!config && <>
                 <LiveGamePicker id="new-class-game" label="First-round game" value={selectedGameId} onChange={setSelectedGameId} showFormat />
-                <label htmlFor="total-rounds" className="block text-sm font-bold">Total rounds (1–20)</label>
-                <input id="total-rounds" type="number" min="1" max="20" step="1" value={selectedTotalRounds} onChange={event => setSelectedTotalRounds(Number(event.target.value))} className="w-32 rounded-lg bg-slate-950 border border-slate-600 p-3 text-white" />
-                <label htmlFor="new-class-timer" className="block text-sm font-bold">Time per round</label>
-                <select id="new-class-timer" value={selectedTimerMinutes} onChange={event => setSelectedTimerMinutes(Number(event.target.value))} className="rounded-lg bg-slate-950 border border-slate-600 p-3 text-white">
-                  {[0, 1, 2, 3, 5, 10].map(minutes => <option key={minutes} value={minutes}>{minutes === 0 ? 'No timer' : `${minutes} minute${minutes === 1 ? '' : 's'}`}</option>)}
-                </select>
-                <button disabled={busy || !Number.isInteger(selectedTotalRounds) || selectedTotalRounds < 1 || selectedTotalRounds > 20} onClick={() => run(() => set(ref(db, ROOT), { config: { round: 1, totalRounds: selectedTotalRounds, timerMinutes: selectedTimerMinutes, phase: 'lobby', gameId: selectedGameId } }))} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">Start class</button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="total-rounds" className="block text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">Total rounds (1–20)</label>
+                    <input id="total-rounds" type="number" min="1" max="20" step="1" value={selectedTotalRounds} onChange={event => setSelectedTotalRounds(Number(event.target.value))} className="w-full rounded-xl bg-[#090d16] border border-white/[0.12] px-3.5 py-2.5 text-sm text-white font-mono tabular-nums focus:border-sky-400 focus:outline-none" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="new-class-timer" className="block text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">Time per round</label>
+                    <select id="new-class-timer" value={selectedTimerMinutes} onChange={event => setSelectedTimerMinutes(Number(event.target.value))} className="w-full rounded-xl bg-[#090d16] border border-white/[0.12] px-3.5 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none">
+                      {[0, 1, 2, 3, 5, 10].map(minutes => <option key={minutes} value={minutes}>{minutes === 0 ? 'No timer' : `${minutes} minute${minutes === 1 ? '' : 's'}`}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <button disabled={busy || !Number.isInteger(selectedTotalRounds) || selectedTotalRounds < 1 || selectedTotalRounds > 20} onClick={() => run(() => set(ref(db, ROOT), { config: { round: 1, totalRounds: selectedTotalRounds, timerMinutes: selectedTimerMinutes, phase: 'lobby', gameId: selectedGameId } }))} className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">Start class</button>
               </>}
               {config?.phase === 'lobby' && <>
                 <LiveGamePicker id="class-game" label="Game for this round" value={game.id} onChange={id => run(() => update(ref(db, `${ROOT}/config`), { gameId: id }))} disabled={busy} showFormat />
-                <label htmlFor="round-timer" className="block text-sm font-bold">Time per round</label>
-                <select id="round-timer" value={config.timerMinutes || 0} onChange={event => run(() => update(ref(db, `${ROOT}/config`), { timerMinutes: Number(event.target.value) }))} disabled={busy} className="rounded-lg bg-slate-950 border border-slate-600 p-3 text-white">
-                  {[0, 1, 2, 3, 5, 10].map(minutes => <option key={minutes} value={minutes}>{minutes === 0 ? 'No timer' : `${minutes} minute${minutes === 1 ? '' : 's'}`}</option>)}
-                </select>
-                <p>{joinedStudents.length} students joined</p>
-                <p className="text-sm text-slate-300">{classwide ? 'All students submit one private guess. Late students can join this round; only submitted guesses count toward the target.' : publicGoods
+                <div className="space-y-1.5 max-w-xs">
+                  <label htmlFor="round-timer" className="block text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">Time per round</label>
+                  <select id="round-timer" value={config.timerMinutes || 0} onChange={event => run(() => update(ref(db, `${ROOT}/config`), { timerMinutes: Number(event.target.value) }))} disabled={busy} className="w-full rounded-xl bg-[#090d16] border border-white/[0.12] px-3.5 py-2.5 text-sm text-white focus:border-sky-400 focus:outline-none">
+                    {[0, 1, 2, 3, 5, 10].map(minutes => <option key={minutes} value={minutes}>{minutes === 0 ? 'No timer' : `${minutes} minute${minutes === 1 ? '' : 's'}`}</option>)}
+                  </select>
+                </div>
+                <p className="text-sm font-mono font-semibold text-sky-300 tabular-nums">{joinedStudents.length} students joined</p>
+                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">{classwide ? 'All students submit one private guess. Late students can join this round; only submitted guesses count toward the target.' : publicGoods
                   ? 'Students are randomly grouped in fours. Bots fill empty seats, and late students play with three bots.'
                   : 'Pairing is random each round. An odd student gets a bot; students who join later get a bot too.'}</p>
-                <button disabled={busy || joinedStudents.length === 0} onClick={startPairing} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">{classwide ? 'Start classwide round' : publicGoods ? 'Make groups and start round' : 'Pair students and start round'}</button>
+                <button disabled={busy || joinedStudents.length === 0} onClick={startPairing} className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">{classwide ? 'Start classwide round' : publicGoods ? 'Make groups and start round' : 'Pair students and start round'}</button>
               </>}
               {config?.phase === 'playing' && <>
-                {timerSeconds !== null && <div className={`space-y-2 rounded-xl border p-3 ${timerSeconds === 0 ? 'border-amber-500 bg-amber-950/40 text-amber-100' : 'border-blue-700 bg-blue-950/40 text-blue-100'}`}>
-                  <p className="text-sm font-semibold">Time remaining</p>
-                  <p className="text-3xl font-black tabular-nums" role="timer">{timerLabel}{timerSeconds === 0 ? ' · Time is up' : ''}</p>
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-700" aria-hidden="true"><div className="h-full bg-current transition-[width] duration-1000" style={{ width: `${timerPercent}%` }} /></div>
-                  <button type="button" disabled={busy} onClick={() => run(() => update(ref(db, `${ROOT}/config`), { timerExtraSeconds: (config.timerExtraSeconds || 0) + 60 }))} className="rounded-lg border border-current px-3 py-2 text-sm font-semibold disabled:opacity-50">Add 1 minute</button>
+                {timerSeconds !== null && <div className={`space-y-2 rounded-xl border p-4 ${timerSeconds === 0 ? 'border-amber-500/35 bg-amber-500/[0.08] text-amber-100' : 'border-sky-500/30 bg-sky-500/[0.07] text-sky-100'}`}>
+                  <p className="text-xs font-mono uppercase tracking-wider opacity-80">Time remaining</p>
+                  <p className="text-3xl font-bold font-mono tabular-nums" role="timer">{timerLabel}{timerSeconds === 0 ? ' · Time is up' : ''}</p>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-[#090d16]" aria-hidden="true"><div className="h-full bg-current transition-[width] duration-1000" style={{ width: `${timerPercent}%` }} /></div>
+                  <button type="button" disabled={busy} onClick={() => run(() => update(ref(db, `${ROOT}/config`), { timerExtraSeconds: (config.timerExtraSeconds || 0) + 60 }))} className="min-h-[36px] rounded-lg border border-current/40 hover:bg-white/[0.06] px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50">Add 1 minute</button>
                 </div>}
-                <p>{classwide ? `${roundAssignments.length} students in the classwide contest` : publicGoods ? `${groupSizes.size} groups of four · ${plannedBotSeats} planned bot seats`
+                <p className="text-sm text-slate-300 font-mono tabular-nums">{classwide ? `${roundAssignments.length} students in the classwide contest` : publicGoods ? `${groupSizes.size} groups of four · ${plannedBotSeats} planned bot seats`
                   : `${roundAssignments.filter(item => item.kind === 'student').length / 2} student pairs · ${roundAssignments.filter(item => item.kind === 'bot').length} bot matches`}</p>
-              <p role="status" className="font-semibold">{repeated ? repeatedTurn <= 5 ? `Turn ${repeatedTurn} of 5 · ${repeatedReady} of ${repeatedActors.length} students decided` : 'All five turns complete' : centipede ? centipedeNode <= 6 ? `Node ${centipedeNode} of 6 · ${centipedeReady} of ${centipedeActors.length} active students decided` : 'All Centipede chains have ended' : staged ? `${stepSubmitted} of ${stepStudents.length} ${config.step === 'offer' ? entry ? 'first movers decided' : trust ? 'investors invested' : signaling ? 'sellers signaled' : lemons ? 'buyers offered' : 'proposers offered' : entry ? 'second movers decided' : trust ? 'trustees returned' : signaling ? 'buyers decided' : lemons ? 'sellers decided' : 'responders decided'}` : `${progress.submitted} of ${progress.joined} joined students submitted`}</p>
-              {progressTotal > 0 && <div className="h-2 overflow-hidden rounded-full bg-slate-700" role="progressbar" aria-label="Student decisions submitted" aria-valuenow={progressDone} aria-valuemin={0} aria-valuemax={progressTotal}>
+              <p role="status" className="font-semibold text-slate-100 tabular-nums">{repeated ? repeatedTurn <= 5 ? `Turn ${repeatedTurn} of 5 · ${repeatedReady} of ${repeatedActors.length} students decided` : 'All five turns complete' : centipede ? centipedeNode <= 6 ? `Node ${centipedeNode} of 6 · ${centipedeReady} of ${centipedeActors.length} active students decided` : 'All Centipede chains have ended' : staged ? `${stepSubmitted} of ${stepStudents.length} ${config.step === 'offer' ? entry ? 'first movers decided' : trust ? 'investors invested' : signaling ? 'sellers signaled' : lemons ? 'buyers offered' : 'proposers offered' : entry ? 'second movers decided' : trust ? 'trustees returned' : signaling ? 'buyers decided' : lemons ? 'sellers decided' : 'responders decided'}` : `${progress.submitted} of ${progress.joined} joined students submitted`}</p>
+              {progressTotal > 0 && <div className="h-2 overflow-hidden rounded-full bg-[#090d16] border border-white/[0.06]" role="progressbar" aria-label="Student decisions submitted" aria-valuenow={progressDone} aria-valuemin={0} aria-valuemax={progressTotal}>
                 <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, progressDone / progressTotal * 100)}%` }} />
               </div>}
                 {centipede && <CentipedeTree currentNode={centipedeNode <= 6 ? centipedeNode : undefined} />}
-                {repeated ? <p className="text-sm text-slate-300">Advance after students decide. Any missing decision is played by a random bot for that turn. Partners stay the same across all five turns; each pair sees its previous choices after advancement.</p>
-                  : centipede ? <p className="text-sm text-slate-300">Advance each node after students decide. Any missing move is played by a random bot. Pairs that have already taken stop moving; scores stay hidden until the round ends.</p>
-                  : (staged ? stepStudents.length > 0 && stepSubmitted === stepStudents.length : progress.allSubmitted) ? <p className="rounded-lg border border-emerald-600 bg-emerald-950/50 p-3 text-emerald-200">Everyone in this step has submitted. {staged && config.step === 'offer' ? entry ? 'Let second movers see the first choices.' : trust ? 'Let trustees see the investments.' : lemons ? 'Let sellers see the purchase offers.' : 'Let responders see their offers.' : lastRound ? 'Finish the class to show the full report.' : 'Choose whether to reveal this round before continuing.'}</p>
-                  : <p className="text-sm text-slate-300">Choices stay hidden until you reveal them. You can end the round early; {classwide ? 'students without a guess are excluded from the average.' : `a bot will fill ${publicGoods ? 'each missing group seat' : 'a missing partner'} in the results.`}</p>}
-                {repeated && repeatedTurn <= 5 ? <button disabled={busy} onClick={advanceRepeatedTurn} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">Reveal turn {repeatedTurn} and advance{repeatedReady < repeatedActors.length ? ' (bot fills missing choices)' : ''}</button>
-                : centipede && centipedeNode <= 6 ? <button disabled={busy} onClick={advanceCentipedeNode} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">Advance from node {centipedeNode}{centipedeReady < centipedeActors.length ? ' (bot fills missing moves)' : ''}</button>
-                : staged && config.step === 'offer' ? <button disabled={busy} onClick={startResponses} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">{entry ? 'Show first choices to second movers' : trust ? 'Show investments to trustees' : signaling ? 'Show signals to buyers' : lemons ? 'Show offers to sellers' : 'Show offers to responders'}</button>
-                : legacyClass ? <button disabled={busy || (repeated ? repeatedTurn !== 6 : legacySummary.submitted === 0)} onClick={revealLegacy} className="rounded-lg bg-emerald-600 px-4 py-3 font-bold disabled:opacity-50">Reveal results</button>
-                  : lastRound ? <button disabled={busy} onClick={() => endRound(true)} className="rounded-lg bg-emerald-600 px-4 py-3 font-bold disabled:opacity-50">Finish class and show all results</button>
-                  : <div className="flex flex-wrap gap-3">
-                    <button disabled={busy || !Object.values(submissions).some(item => item.round === round)} onClick={() => endRound(true)} className="rounded-lg bg-emerald-600 px-4 py-3 font-bold disabled:opacity-50">Reveal this round</button>
-                    <button disabled={busy} onClick={() => endRound(false)} className="rounded-lg bg-slate-700 px-4 py-3 font-bold disabled:opacity-50">Continue without revealing</button>
+                {repeated ? <p className="text-xs sm:text-sm text-slate-400">Advance after students decide. Any missing decision is played by a random bot for that turn. Partners stay the same across all five turns; each pair sees its previous choices after advancement.</p>
+                  : centipede ? <p className="text-xs sm:text-sm text-slate-400">Advance each node after students decide. Any missing move is played by a random bot. Pairs that have already taken stop moving; scores stay hidden until the round ends.</p>
+                  : (staged ? stepStudents.length > 0 && stepSubmitted === stepStudents.length : progress.allSubmitted) ? <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm text-emerald-200">Everyone in this step has submitted. {staged && config.step === 'offer' ? entry ? 'Let second movers see the first choices.' : trust ? 'Let trustees see the investments.' : lemons ? 'Let sellers see the purchase offers.' : 'Let responders see their offers.' : lastRound ? 'Finish the class to show the full report.' : 'Choose whether to reveal this round before continuing.'}</p>
+                  : <p className="text-xs sm:text-sm text-slate-400">Choices stay hidden until you reveal them. You can end the round early; {classwide ? 'students without a guess are excluded from the average.' : `a bot will fill ${publicGoods ? 'each missing group seat' : 'a missing partner'} in the results.`}</p>}
+                {repeated && repeatedTurn <= 5 ? <button disabled={busy} onClick={advanceRepeatedTurn} className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">Reveal turn {repeatedTurn} and advance{repeatedReady < repeatedActors.length ? ' (bot fills missing choices)' : ''}</button>
+                : centipede && centipedeNode <= 6 ? <button disabled={busy} onClick={advanceCentipedeNode} className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">Advance from node {centipedeNode}{centipedeReady < centipedeActors.length ? ' (bot fills missing moves)' : ''}</button>
+                : staged && config.step === 'offer' ? <button disabled={busy} onClick={startResponses} className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">{entry ? 'Show first choices to second movers' : trust ? 'Show investments to trustees' : signaling ? 'Show signals to buyers' : lemons ? 'Show offers to sellers' : 'Show offers to responders'}</button>
+                : legacyClass ? <button disabled={busy || (repeated ? repeatedTurn !== 6 : legacySummary.submitted === 0)} onClick={revealLegacy} className="min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">Reveal results</button>
+                  : lastRound ? <button disabled={busy} onClick={() => endRound(true)} className="min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">Finish class and show all results</button>
+                  : <div className="flex flex-wrap gap-2.5">
+                    <button disabled={busy || !Object.values(submissions).some(item => item.round === round)} onClick={() => endRound(true)} className="min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">Reveal this round</button>
+                    <button disabled={busy} onClick={() => endRound(false)} className="min-h-[44px] rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] px-4 py-2.5 text-sm font-semibold text-slate-200 transition-colors cursor-pointer disabled:opacity-40">Continue without revealing</button>
                   </div>}
               </>}
               {config?.phase === 'revealed' && <>
                 {currentSummary && <RoundAnalysis summary={currentSummary} archive={archive[round]} />}
-                <p className="font-semibold">Results are revealed. Start the next round when students have read them.</p>
-                <button disabled={busy} onClick={startNextRound} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">Start next round</button>
+                <p className="text-sm font-semibold text-slate-200">Results are revealed. Start the next round when students have read them.</p>
+                <button disabled={busy} onClick={startNextRound} className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">Start next round</button>
               </>}
               {config?.phase === 'finished' && <>
                 <FinalAnalysis summaries={publishedSummaries} archives={archive} leaderboard={finalLeaderboard} />
-                <p className="text-sm text-slate-300">Students can view this report until you clear the class data.</p>
+                <p className="text-xs sm:text-sm text-slate-400">Students can view this report until you clear the class data.</p>
                 {clearControls}
               </>}
-              {config && config.phase !== 'finished' && <div className="border-t border-slate-700 pt-4 space-y-2">
-                <h3 className="font-bold">Joined students ({joinedStudents.length})</h3>
-                {joinedStudents.length === 0 ? <p className="text-sm text-slate-300">No students have joined yet.</p> :
+              {config && config.phase !== 'finished' && <div className="border-t border-white/[0.08] pt-4 space-y-2.5">
+                <h3 className="text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">Joined students ({joinedStudents.length})</h3>
+                {joinedStudents.length === 0 ? <p className="text-xs sm:text-sm text-slate-400">No students have joined yet.</p> :
                   <ul className="grid gap-2 sm:grid-cols-2">
                     {joinedStudents.map(([uid, student]) => {
                       const status = config.phase === 'lobby' ? 'Waiting for round'
@@ -587,9 +601,9 @@ export function FirebaseLiveClass() {
                         : config.phase === 'revealed' ? 'No choice'
                         : assignments[uid]?.round === round ? staged && config.step === 'offer' && assignments[uid].role === 'second' ? entry ? 'Waiting for first move' : trust ? 'Waiting for investment' : 'Waiting for offer'
                           : staged && config.step === 'respond' && assignments[uid].role !== 'second' ? entry ? 'Waiting for second move' : trust ? 'Waiting for return' : 'Waiting for response' : 'Waiting for choice' : 'Joining round';
-                      return <li key={uid} className="flex justify-between gap-3 rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm">
-                        <span className="truncate" title={student.alias}>{student.alias}</span>
-                        <span className={status === 'Submitted' ? 'shrink-0 text-emerald-300' : 'shrink-0 text-amber-200'}>{status}</span>
+                      return <li key={uid} className="flex justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#090d16]/70 px-3.5 py-2 text-xs sm:text-sm">
+                        <span className="truncate text-slate-200" title={student.alias}>{student.alias}</span>
+                        <span className={status === 'Submitted' || status === 'Decided' ? 'shrink-0 font-mono text-emerald-400 text-xs' : 'shrink-0 font-mono text-amber-300 text-xs'}>{status}</span>
                       </li>;
                     })}
                   </ul>}
@@ -749,17 +763,17 @@ export function FirebaseLiveClass() {
         </div>
       )}
       {user && config?.totalRounds && config.phase !== 'finished' && publishedSummaries.some(item => item.round < round) &&
-        <details className="rounded-2xl border border-slate-700 bg-slate-900 p-5">
-          <summary className="cursor-pointer font-bold">Earlier revealed rounds</summary>
+        <details className="rounded-2xl border border-white/[0.08] bg-[#111827] p-5">
+          <summary className="cursor-pointer font-semibold text-slate-100">Earlier revealed rounds</summary>
           <div className="mt-4 space-y-3">{publishedSummaries.filter(item => item.round < round).map(item =>
             <RoundAnalysis key={item.round} summary={item} personal={personalResults[item.round]} archive={instructor ? archive[item.round] : undefined} studentView={!instructor} />
           )}</div>
         </details>}
-      {!instructor && <details className="rounded-2xl border border-slate-700 bg-slate-900 p-5">
-        <summary className="cursor-pointer text-lg font-bold">Practice with a random bot <span className="ml-2 text-sm font-normal text-slate-300">Private · does not count toward class</span></summary>
-        <div className="mt-5 space-y-4">
+      {!instructor && <details className="rounded-2xl border border-white/[0.08] bg-[#111827] p-5 sm:p-6">
+        <summary className="cursor-pointer text-base font-bold text-slate-100">Practice with a random bot <span className="ml-2 text-xs font-mono font-normal text-slate-400">Private · does not count toward class</span></summary>
+        <div className="mt-5 space-y-5">
         <div className="space-y-3">
-        <h3 className="text-sm font-bold uppercase tracking-wide text-blue-300">1 · Choose a game</h3>
+        <h3 className="text-xs font-mono font-semibold uppercase tracking-wider text-sky-400">1 · Choose a game</h3>
         <LiveGamePicker id="practice-game" label="Practice game" value={practiceGameId} searchable onChange={id => {
           setPracticeGameId(id);
           setPracticeChoice(gameFor(id).options[0]);
@@ -772,9 +786,9 @@ export function FirebaseLiveClass() {
           setPracticeSurvey(randomSurveySignal());
           setPracticeQuality(Math.random() < 0.5 ? 'High' : 'Low');
         }} />
-        <details className="rounded-lg border border-slate-700 bg-slate-950/60 p-3 text-sm">
-          <summary className="cursor-pointer font-semibold text-blue-200">How to play {practiceGame.title}</summary>
-          <div className="mt-3 space-y-2 text-slate-300">
+        <details className="rounded-xl border border-white/[0.08] bg-[#090d16]/70 px-3.5 py-2.5 text-sm">
+          <summary className="cursor-pointer font-semibold text-sky-300 text-xs">How to play {practiceGame.title}</summary>
+          <div className="mt-3 space-y-2 text-slate-300 text-xs sm:text-sm">
             <p>{practiceGame.rules}</p>
             {practiceGameId !== 20 && <p><strong className="text-slate-100">Points:</strong> {practiceGame.payoffs}</p>}
             <p><strong className="text-slate-100">Random bot:</strong> {practiceGameId === 11 ? 'Three bots each guess a random number from 0 to 100. Your guess and theirs set the target.' : practiceGameId === 9 ? 'The bot makes a random whole-point demand from 0 to 10.' : practiceGameId === 7 || practiceGameId === 8 ? 'The bot bids a random whole amount from 0 to 12. You win a tied bid.' : practiceGameId === 28 ? 'Bot buyers offer a random price. Bot sellers have randomly drawn private quality and accept offers at or above their own value.' : practiceGameId === 10 ? 'The bot chooses a signal or a trust response at random; seller quality is drawn privately.' : practiceGameId === 2 || practiceGameId === 5
@@ -790,10 +804,10 @@ export function FirebaseLiveClass() {
           </div>
         </details>
         </div>
-        <div className="space-y-4 rounded-xl border border-slate-700 bg-slate-950/50 p-4">
-        <h3 className="text-sm font-bold uppercase tracking-wide text-blue-300">2 · Make your move</h3>
-        {([2, 5, 10, 16, 19, 20, 28, 30] as number[]).includes(practiceGameId) ? <label className="block text-sm font-bold">Practice role
-          <select value={practiceRole} onChange={event => { const role = event.target.value as 'first' | 'second'; setPracticeRole(role); setPracticeChoice(practiceGameId === 2 ? role === 'first' ? 'Launch' : 'Enter' : practiceGameId === 5 ? role === 'first' ? 'Commit' : 'Enter' : practiceGameId === 10 ? role === 'first' ? 'Signal' : 'Trust' : practiceGameId === 28 ? role === 'first' ? 'Offer 5000' : 'Reject' : practiceGameId === 19 ? role === 'first' ? 'Invest 5' : 'Return 0' : practiceGameId === 20 ? role === 'first' ? CENTIPEDE_FIRST[0] : CENTIPEDE_SECOND[0] : role === 'first' ? 'Offer 5' : 'Accept'); setPracticeBotOffer(randomChoice(practiceGameId)); setPracticeResult(null); if (practiceGameId === 20) setPracticeCentipede(advancePracticeCentipede({ node: 1, moves: {} }, role)); }} className="mt-2 w-full rounded-lg bg-slate-950 border border-slate-600 p-3 text-white">
+        <div className="space-y-4 pt-4 border-t border-white/[0.08]">
+        <h3 className="text-xs font-mono font-semibold uppercase tracking-wider text-sky-400">2 · Make your move</h3>
+        {([2, 5, 10, 16, 19, 20, 28, 30] as number[]).includes(practiceGameId) ? <label className="block text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">Practice role
+          <select value={practiceRole} onChange={event => { const role = event.target.value as 'first' | 'second'; setPracticeRole(role); setPracticeChoice(practiceGameId === 2 ? role === 'first' ? 'Launch' : 'Enter' : practiceGameId === 5 ? role === 'first' ? 'Commit' : 'Enter' : practiceGameId === 10 ? role === 'first' ? 'Signal' : 'Trust' : practiceGameId === 28 ? role === 'first' ? 'Offer 5000' : 'Reject' : practiceGameId === 19 ? role === 'first' ? 'Invest 5' : 'Return 0' : practiceGameId === 20 ? role === 'first' ? CENTIPEDE_FIRST[0] : CENTIPEDE_SECOND[0] : role === 'first' ? 'Offer 5' : 'Accept'); setPracticeBotOffer(randomChoice(practiceGameId)); setPracticeResult(null); if (practiceGameId === 20) setPracticeCentipede(advancePracticeCentipede({ node: 1, moves: {} }, role)); }} className="mt-2 w-full rounded-xl bg-[#090d16] border border-white/[0.12] px-3.5 py-2.5 text-sm font-sans normal-case text-white focus:border-sky-400 focus:outline-none">
             <option value="first">{practiceGameId === 28 ? 'Buyer' : practiceGameId === 2 ? 'First Mover' : practiceGameId === 5 ? 'Incumbent' : practiceGameId === 10 ? 'Seller' : practiceGameId === 19 ? 'Investor' : practiceGameId === 20 ? 'Player 1' : 'Proposer'}</option><option value="second">{practiceGameId === 28 ? 'Seller' : practiceGameId === 2 ? 'Second Mover' : practiceGameId === 5 ? 'Rival' : practiceGameId === 10 ? 'Buyer' : practiceGameId === 19 ? 'Trustee' : practiceGameId === 20 ? 'Player 2' : 'Responder'}</option>
           </select>
         </label> : practiceGame.roles && <p className="text-sm text-slate-300">Your role: {practiceGame.roles[0]}</p>}

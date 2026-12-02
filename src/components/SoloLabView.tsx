@@ -1,4 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Lock,
+  Flame,
+  Check,
+  User,
+  Zap,
+  Trophy,
+  Layers,
+  GalleryHorizontal,
+  X,
+  ArrowRight,
+  Play
+} from 'lucide-react';
 import { GameConfig } from '../types';
 import {
   RoundHistoryEntry,
@@ -2807,37 +2824,36 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
         <aside
           role="status"
           aria-live="polite"
-          className="fixed top-2 sm:top-3 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl shadow-2xl backdrop-blur-md border flex items-center justify-between gap-2.5 animate-in fade-in slide-in-from-top-3 duration-300 bg-slate-900/95 box-border"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-md border flex items-center justify-between gap-2.5 animate-in fade-in slide-in-from-top-3 duration-200 bg-[#111827]/95 box-border"
           style={{
-            borderColor: gameCompletionToast.isBestResponse ? '#10b981' : '#6366f1',
-            boxShadow: gameCompletionToast.isBestResponse
-              ? '0 10px 30px -5px rgba(16, 185, 129, 0.35)'
-              : '0 10px 30px -5px rgba(99, 102, 241, 0.35)'
+            borderColor: gameCompletionToast.isBestResponse ? 'rgba(16, 185, 129, 0.5)' : 'rgba(56, 189, 248, 0.45)'
           }}
         >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="text-xl sm:text-2xl shrink-0">
-              {gameCompletionToast.isBestResponse ? '🔥' : '💡'}
-            </span>
-            <p className="text-xs sm:text-sm font-black text-white leading-snug break-words">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            {gameCompletionToast.isBestResponse ? (
+              <Flame className="w-5 h-5 text-emerald-400 shrink-0" />
+            ) : (
+              <Zap className="w-5 h-5 text-sky-400 shrink-0" />
+            )}
+            <p className="text-xs sm:text-sm font-semibold text-slate-100 leading-snug break-words">
               {gameCompletionToast.message}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setGameCompletionToast(prev => ({ ...prev, visible: false }))}
-            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors shrink-0 text-base font-bold min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
+            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/[0.08] transition-colors shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
             aria-label="Dismiss notification"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </aside>
       )}
 
       {/* Unified Compact Game & Step Control Strip */}
-      <div className="w-full max-w-full overflow-hidden bg-slate-900/95 border border-slate-800/90 rounded-2xl px-2 sm:px-3 py-1.5 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-2">
+      <div className="w-full max-w-full overflow-hidden bg-[#111827] border border-white/[0.08] rounded-2xl px-2.5 sm:px-3.5 py-2 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         {/* Left: Previous Game Arrow + Current Active Game Info + Switcher */}
-        <div className="flex items-center gap-1 sm:gap-2.5 w-full md:w-auto min-w-0 justify-between md:justify-start">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 w-full md:w-auto min-w-0 justify-between md:justify-start">
           <button
             type="button"
             onClick={() => {
@@ -2848,56 +2864,65 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
               }
             }}
             aria-label="Previous game"
-            className="min-h-[36px] min-w-[36px] w-9 h-9 rounded-xl text-base font-black flex items-center justify-center transition-all cursor-pointer shrink-0 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white border border-slate-700 shadow-sm active:scale-95"
+            className="min-h-[36px] min-w-[36px] w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 hover:text-white border border-white/[0.08]"
             title="Previous Game"
           >
-            <span>←</span>
+            <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1 overflow-hidden px-0.5">
-            <span className="text-xl sm:text-2xl shrink-0 p-1 bg-slate-950 rounded-lg border border-slate-800">
-              {activeModule?.icon || '🎮'}
-            </span>
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden px-0.5">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap overflow-hidden">
-                <span className="text-[10px] sm:text-[11px] font-mono font-bold text-blue-400 uppercase tracking-wider shrink-0 whitespace-nowrap">
-                  G{currentModuleIndex}/{totalModulesCount}
+              <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden text-[11px] font-mono">
+                <span className="font-semibold text-sky-400 uppercase tracking-wider shrink-0 whitespace-nowrap tabular-nums">
+                  Game {currentModuleIndex}/{totalModulesCount}
                 </span>
-                <span
-                  className={`text-[9px] font-black px-1.5 py-0.2 rounded-full border hidden sm:inline-block shrink-0 ${
-                    activeModule?.difficulty === 'Easy'
-                      ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
-                      : activeModule?.difficulty === 'Medium'
-                      ? 'bg-amber-950 text-amber-300 border-amber-700'
-                      : 'bg-rose-950 text-rose-300 border-rose-700'
-                  }`}
-                >
-                  {activeModule?.difficulty}
-                </span>
-                {/* Mastery Streak Compact Chip on Game Selector */}
-                <span
-                  className={`text-[9px] sm:text-[10px] font-black px-1.5 py-0.2 rounded-full border inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap ${
-                    masteryStreak > 0
-                      ? 'bg-amber-950/90 text-amber-300 border-amber-600/80 shadow-xs'
-                      : 'bg-slate-800/80 text-slate-400 border-slate-700/60'
-                  }`}
-                  title="Mastery Streak: Consecutive games in which you reached the best response"
-                >
-                  <span className={masteryStreak > 0 ? "animate-pulse" : ""}>🔥</span>
-                  <span>{masteryStreak}</span>
-                </span>
+                {activeModule?.difficulty && (
+                  <>
+                    <span className="text-slate-600 hidden sm:inline">·</span>
+                    <span
+                      className={`font-medium hidden sm:inline shrink-0 ${
+                        activeModule.difficulty === 'Easy'
+                          ? 'text-emerald-400'
+                          : activeModule.difficulty === 'Medium'
+                          ? 'text-amber-400'
+                          : 'text-rose-400'
+                      }`}
+                    >
+                      {activeModule.difficulty}
+                    </span>
+                  </>
+                )}
+                {masteryStreak > 0 && (
+                  <>
+                    <span className="text-slate-600">·</span>
+                    <span
+                      className="text-amber-400 font-semibold inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap tabular-nums"
+                      title="Mastery Streak: Consecutive games in which you reached the best response"
+                    >
+                      <Flame className="w-3 h-3" />
+                      <span>{masteryStreak}</span>
+                    </span>
+                  </>
+                )}
                 {completedGameIds.includes(selectedModuleId) && (
-                  <span className="text-[9px] font-bold text-emerald-300 bg-emerald-950/80 border border-emerald-700/60 px-1 py-0.2 rounded-full inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap">
-                    ✓
-                  </span>
+                  <>
+                    <span className="text-slate-600">·</span>
+                    <span className="text-emerald-400 font-semibold inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap">
+                      <Check className="w-3 h-3" />
+                      <span className="hidden sm:inline">Done</span>
+                    </span>
+                  </>
                 )}
                 {bestQuizScores[selectedModuleId] !== undefined && (
-                  <span className="text-[9px] font-bold text-amber-300 bg-amber-950/80 border border-amber-700/60 px-1.5 py-0.2 rounded-full hidden sm:inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap">
-                    🎯 {bestQuizScores[selectedModuleId]}/3
-                  </span>
+                  <>
+                    <span className="text-slate-600 hidden sm:inline">·</span>
+                    <span className="text-slate-300 hidden sm:inline shrink-0 whitespace-nowrap tabular-nums">
+                      Quiz {bestQuizScores[selectedModuleId]}/3
+                    </span>
+                  </>
                 )}
               </div>
-              <h3 className="text-xs sm:text-sm font-black text-white truncate leading-tight mt-0.5" title={activeModule?.title}>
+              <h3 className="text-xs sm:text-sm font-bold text-slate-50 truncate leading-tight mt-0.5" title={activeModule?.title}>
                 {activeModule?.shortTitle || activeModule?.title}
               </h3>
             </div>
@@ -2914,16 +2939,15 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                 }, 50);
               }
             }}
-            className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border shrink-0 ${
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 border shrink-0 ${
               isGamePickerExpanded
-                ? 'bg-blue-600 text-white border-blue-400'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
+                ? 'bg-blue-600 text-white border-blue-500'
+                : 'bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 hover:text-white border-white/[0.08]'
             }`}
             title={isGamePickerExpanded ? "Collapse game picker" : "Browse all game simulations and 8 curriculum tiers"}
           >
-            <span className="hidden sm:inline">Games</span>
-            {masteryStreak > 0 && <span className="text-[10px] font-mono text-amber-300">🔥{masteryStreak}</span>}
-            <span>{isGamePickerExpanded ? '▲' : '▾'}</span>
+            <span>Games</span>
+            {isGamePickerExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
 
           <button
@@ -2936,21 +2960,21 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
               }
             }}
             aria-label="Next game"
-            className="min-h-[36px] min-w-[36px] w-9 h-9 rounded-xl text-base font-black flex items-center justify-center transition-all cursor-pointer shrink-0 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white border border-slate-700 shadow-sm active:scale-95"
+            className="min-h-[36px] min-w-[36px] w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 hover:text-white border border-white/[0.08]"
             title="Next Game"
           >
-            <span>→</span>
+            <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
         {/* Right: Integrated Step Navigation Tabs */}
-        <div className="flex items-center justify-center gap-1 w-full md:w-auto shrink-0 bg-slate-950/80 p-0.5 rounded-xl border border-slate-800 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-center justify-center gap-0.5 w-full md:w-auto shrink-0 bg-[#090d16] p-1 rounded-xl border border-white/[0.08] overflow-x-auto [&::-webkit-scrollbar]:hidden">
           {[
-            { num: 1, label: '1 Rules', icon: '📜' },
-            { num: 2, label: '2 Choice', icon: '🎮' },
-            { num: 3, label: '3 Result', icon: '🏆', locked: !isRoundResolved },
-            { num: 4, label: '4 Theory', icon: '🔍', locked: !isRoundResolved },
-            { num: 5, label: '5 Quiz', icon: '⚡', locked: !isRoundResolved }
+            { num: 1, label: 'Rules' },
+            { num: 2, label: 'Choice' },
+            { num: 3, label: 'Result', locked: !isRoundResolved },
+            { num: 4, label: 'Theory', locked: !isRoundResolved },
+            { num: 5, label: 'Quiz', locked: !isRoundResolved }
           ].map(s => {
             const isActive = activeStep === s.num;
             return (
@@ -2961,19 +2985,18 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   if (!s.locked) scrollToStep(s.num);
                 }}
                 disabled={s.locked}
-                className={`min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 select-none ${
+                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 select-none whitespace-nowrap ${
                   isActive
-                    ? 'bg-blue-600 text-white shadow-xs'
+                    ? 'bg-blue-600 text-white'
                     : s.locked
-                    ? 'text-slate-600 cursor-not-allowed opacity-50'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/80 cursor-pointer'
+                    ? 'text-slate-600 cursor-not-allowed'
+                    : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] cursor-pointer'
                 }`}
                 title={s.locked ? 'Locked until round decision is submitted' : `Switch to Step ${s.num}`}
               >
-                <span className="text-xs">{s.icon}</span>
+                <span className="font-mono text-[11px] opacity-80">{s.num}</span>
                 <span className="hidden sm:inline">{s.label}</span>
-                <span className="sm:hidden">{s.num}</span>
-                {s.locked && <span className="text-[10px] text-slate-500">🔒</span>}
+                {s.locked && <Lock className="w-3 h-3 text-slate-600" />}
               </button>
             );
           })}
@@ -2983,43 +3006,45 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       {/* Expanded Game Selection Carousel (only when isGamePickerExpanded is true) */}
       {isGamePickerExpanded && (
         /* Expanded Game Selection Carousel */
-        <div className="space-y-3 bg-slate-950/80 p-3 sm:p-4 rounded-2xl border border-blue-900/40 shadow-2xl">
+        <div className="space-y-4 bg-[#111827] p-4 sm:p-5 rounded-2xl border border-white/[0.08]">
           {/* Expanded Carousel Toolbar with Close Button */}
-          <div className="bg-slate-900/95 border border-slate-800/90 rounded-xl px-3 sm:px-4 py-2 shadow-md flex items-center justify-between gap-2">
-            {/* Left: Left Arrow + Compact Game Counter & Completed Badge */}
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="pb-3 border-b border-white/[0.08] flex items-center justify-between gap-2">
+            {/* Left: Left Arrow + Compact Game Counter & Completed Metadata */}
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={() => handleArrowScroll('left')}
                 disabled={activeCardIndex <= 0}
                 aria-label="Previous game"
-                className={`min-h-[44px] min-w-[44px] w-11 h-11 rounded-xl text-xl font-black flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                className={`min-h-[40px] min-w-[40px] w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 border ${
                   activeCardIndex <= 0
-                    ? 'opacity-25 cursor-not-allowed bg-slate-950 text-slate-600 border border-slate-800/60'
-                    : 'bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white border border-slate-700 shadow-sm active:scale-95'
+                    ? 'opacity-30 cursor-not-allowed bg-transparent text-slate-600 border-white/[0.06]'
+                    : 'bg-white/[0.04] hover:bg-white/[0.1] text-white border-white/[0.08]'
                 }`}
               >
-                <span>←</span>
+                <ChevronLeft className="w-4 h-4" />
               </button>
 
-              <div className="flex items-center gap-2 truncate">
-                <span className="text-sm sm:text-base font-black text-white whitespace-nowrap">
+              <div className="flex items-center gap-2 truncate text-xs sm:text-sm font-mono tabular-nums">
+                <span className="font-bold text-slate-50 whitespace-nowrap font-sans">
                   Game {activeCardIndex + 1} of {totalModulesCount}
                 </span>
-                <span className="hidden sm:inline-block text-xs font-mono font-bold text-blue-300 bg-blue-950/80 px-2.5 py-0.5 rounded-md border border-blue-800/80 shrink-0">
-                  {activeCardIndex + 1} / {totalModulesCount}
-                </span>
                 {completedGameIds.length > 0 && (
-                  <span className="hidden md:inline-flex text-[11px] font-mono font-semibold text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-800/60 items-center gap-1 shrink-0">
-                    <span>✓</span>
-                    <span>{completedGameIds.length} Done</span>
-                  </span>
+                  <>
+                    <span className="text-slate-600 hidden md:inline">·</span>
+                    <span className="hidden md:inline text-emerald-400 font-semibold whitespace-nowrap">
+                      {completedGameIds.length} Completed
+                    </span>
+                  </>
                 )}
                 {masteryStreak > 0 && (
-                  <span className="hidden sm:inline-flex text-[11px] font-mono font-bold text-amber-300 bg-amber-950/80 px-2 py-0.5 rounded-md border border-amber-700/60 items-center gap-1 shrink-0">
-                    <span>🔥</span>
-                    <span>Streak {masteryStreak}</span>
-                  </span>
+                  <>
+                    <span className="text-slate-600 hidden sm:inline">·</span>
+                    <span className="hidden sm:inline-flex items-center gap-1 text-amber-400 font-semibold whitespace-nowrap">
+                      <Flame className="w-3.5 h-3.5" />
+                      <span>Streak {masteryStreak}</span>
+                    </span>
+                  </>
                 )}
               </div>
             </div>
@@ -3094,70 +3119,73 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                 onClick={() => handleArrowScroll('right')}
                 disabled={activeCardIndex >= totalModulesCount - 1}
                 aria-label="Next game"
-                className={`min-h-[44px] min-w-[44px] w-11 h-11 rounded-xl text-xl font-black flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                className={`min-h-[40px] min-w-[40px] w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 border ${
                   activeCardIndex >= totalModulesCount - 1
-                    ? 'opacity-25 cursor-not-allowed bg-slate-950 text-slate-600 border border-slate-800/60'
-                    : 'bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white border border-slate-700 shadow-sm active:scale-95'
+                    ? 'opacity-30 cursor-not-allowed bg-transparent text-slate-600 border-white/[0.06]'
+                    : 'bg-white/[0.04] hover:bg-white/[0.1] text-white border-white/[0.08]'
                 }`}
               >
-                <span>→</span>
+                <ChevronRight className="w-4 h-4" />
               </button>
 
               <button
                 type="button"
                 onClick={() => setIsGamePickerExpanded(false)}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5 cursor-pointer transition-all ml-1 shrink-0"
+                className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
                 title="Collapse game list"
               >
-                <span>▲ Hide List</span>
+                <ChevronUp className="w-3.5 h-3.5" />
+                <span>Hide</span>
               </button>
             </div>
           </div>
 
           {/* View Switcher: 8 Curriculum Tiers vs Horizontal Carousel */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#090d16] border border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setPickerViewMode('tiers')}
-                className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-none whitespace-nowrap ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-none whitespace-nowrap ${
                   pickerViewMode === 'tiers'
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
                 }`}
               >
-                <span>📚 8 Tiers</span>
-                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-blue-950/80 text-blue-200 border border-blue-700/60">
-                  {SOLOLAB_TIERS.filter(t => t.gameIds.every(id => completedGameIds.includes(id))).length}/8
-                </span>
+                <Layers className="w-3.5 h-3.5" />
+                <span>8 Tiers ({SOLOLAB_TIERS.filter(t => t.gameIds.every(id => completedGameIds.includes(id))).length}/8)</span>
               </button>
               <button
                 type="button"
                 onClick={() => setPickerViewMode('carousel')}
-                className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-none whitespace-nowrap ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-none whitespace-nowrap ${
                   pickerViewMode === 'carousel'
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
                 }`}
               >
-                <span>🎠 Carousel</span>
+                <GalleryHorizontal className="w-3.5 h-3.5" />
+                <span>Carousel</span>
               </button>
             </div>
 
-            {/* Quick Summary of Progress */}
-            <div className="flex items-center gap-1.5 text-xs font-mono text-slate-300 px-1 justify-between sm:justify-end">
-              <span className="flex items-center gap-1 text-amber-300 font-bold bg-amber-950/70 border border-amber-700/50 px-2 py-1 rounded-lg shrink-0 whitespace-nowrap">
-                <span>🔥</span> {masteryStreak} Streak
+            {/* Quick Summary of Progress (unboxed typographic metadata) */}
+            <div className="flex items-center gap-3 text-xs font-mono text-slate-400 px-1 justify-end tabular-nums">
+              <span className="inline-flex items-center gap-1 text-amber-400 font-semibold whitespace-nowrap">
+                <Flame className="w-3.5 h-3.5" />
+                <span>{masteryStreak} Streak</span>
               </span>
-              <span className="flex items-center gap-1 text-emerald-300 font-bold bg-emerald-950/70 border border-emerald-700/50 px-2 py-1 rounded-lg shrink-0 whitespace-nowrap">
-                <span>✓</span> {completedGameIds.length}/{totalModulesCount} Done
+              <span className="text-slate-600">·</span>
+              <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold whitespace-nowrap">
+                <Check className="w-3.5 h-3.5" />
+                <span>{completedGameIds.length}/{totalModulesCount} Done</span>
               </span>
             </div>
           </div>
 
           {/* MODE 1: 8 Tiers Curriculum View (Native Page Flow, No Nested Scroll Traps) */}
           {pickerViewMode === 'tiers' && (
-            <div className="space-y-4 pt-1">
+            <div className="divide-y divide-white/[0.08]">
               {SOLOLAB_TIERS.map((tier, tierIdx) => {
                 const tierBadge = getTierBadge(tier, tierIdx);
                 const tierModules = tier.gameIds
@@ -3167,28 +3195,20 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                 return (
                   <div
                     key={tier.tierNumber}
-                    className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3 sm:p-4.5 space-y-3 shadow-lg"
+                    className="py-5 first:pt-2 last:pb-1 space-y-3.5"
                   >
-                    {/* Tier Header with Tier Badge: locked, in progress (x/y played), or completed */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-2xl sm:text-3xl p-1.5 rounded-xl bg-slate-950 border border-slate-800 shrink-0">
-                          {tier.icon}
+                    {/* Tier Header */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <h4 className="text-sm sm:text-base font-bold text-slate-50 tracking-tight truncate">
+                          {tier.tierTitle}
+                        </h4>
+                        <span className="text-xs text-slate-400 font-mono block truncate mt-0.5">
+                          {tier.category} · {tierModules.length} game{tierModules.length !== 1 ? 's' : ''}
                         </span>
-                        <div className="min-w-0">
-                          <h4 className="text-sm sm:text-base font-black text-white tracking-tight truncate">
-                            {tier.tierTitle}
-                          </h4>
-                          <span className="text-xs text-slate-400 font-mono block truncate">
-                            {tier.category} · {tierModules.length} game{tierModules.length !== 1 ? 's' : ''}
-                          </span>
-                        </div>
                       </div>
 
-                      {/* Explicit Tier Badge */}
-                      <span
-                        className={`text-xs sm:text-sm font-black px-3 py-1 rounded-full border self-start sm:self-auto shrink-0 ${tierBadge.badgeClass}`}
-                      >
+                      <span className="text-xs font-mono font-semibold text-slate-300 shrink-0">
                         {tierBadge.badgeLabel}
                       </span>
                     </div>
@@ -3201,62 +3221,62 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                         return (
                           <div
                             key={mod.id}
-                            className={`p-3.5 sm:p-4 rounded-xl border-2 transition-all flex flex-col justify-between gap-3 ${
+                            className={`p-4 rounded-xl border transition-colors flex flex-col justify-between gap-3.5 ${
                               isSelected
-                                ? 'bg-slate-900 border-blue-500 shadow-lg shadow-blue-950/60 ring-2 ring-blue-500/40 text-white'
-                                : 'bg-slate-950/70 border-slate-800/90 hover:border-slate-700 text-slate-300'
+                                ? 'bg-blue-600/10 border-blue-500/50 text-white'
+                                : 'bg-[#090d16]/70 border-white/[0.08] hover:border-white/[0.16] text-slate-300'
                             }`}
                           >
                             <div className="space-y-2">
-                              <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                                <span className="text-[11px] font-mono font-bold text-blue-400 uppercase">
+                              <div className="flex items-center justify-between gap-1.5 text-[11px] font-mono">
+                                <span className="font-semibold text-sky-400 uppercase">
                                   Game #{mod.id}
                                 </span>
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-2">
                                   <span
-                                    className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                                    className={
                                       mod.difficulty === 'Easy'
-                                        ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
+                                        ? 'text-emerald-400'
                                         : mod.difficulty === 'Medium'
-                                        ? 'bg-amber-950 text-amber-300 border-amber-700'
-                                        : 'bg-rose-950 text-rose-300 border-rose-700'
-                                    }`}
+                                        ? 'text-amber-400'
+                                        : 'text-rose-400'
+                                    }
                                   >
                                     {mod.difficulty}
                                   </span>
                                   {isDone && (
-                                    <span className="text-[10px] font-black text-emerald-300 bg-emerald-950/90 border border-emerald-600/80 px-2 py-0.5 rounded-full flex items-center gap-0.5">
-                                      ✓ Done
-                                    </span>
+                                    <>
+                                      <span className="text-slate-600">·</span>
+                                      <span className="text-emerald-400 font-semibold inline-flex items-center gap-0.5">
+                                        <Check className="w-3 h-3" />
+                                        <span>Done</span>
+                                      </span>
+                                    </>
                                   )}
                                 </div>
                               </div>
 
-                              <div className="flex items-start gap-2.5">
-                                <span className="text-2xl shrink-0 p-1.5 rounded-lg bg-slate-900 border border-slate-800">
-                                  {mod.icon}
-                                </span>
-                                <div className="min-w-0">
-                                  <h5 className="text-sm sm:text-base font-black text-white leading-tight">
-                                    {mod.title}
-                                  </h5>
-                                  <p className="text-xs text-slate-300 mt-1 line-clamp-2 leading-relaxed">
-                                    {mod.description}
-                                  </p>
-                                </div>
+                              <div>
+                                <h5 className="text-sm font-bold text-slate-50 leading-snug">
+                                  {mod.title}
+                                </h5>
+                                <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                                  {mod.description}
+                                </p>
                               </div>
                             </div>
 
                             <button
                               type="button"
                               onClick={() => handlePlayGame(mod.id)}
-                              className={`w-full min-h-[48px] py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${
+                              className={`w-full min-h-[44px] py-2 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                                 isSelected
-                                  ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-md'
-                                  : 'bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white border border-slate-700'
+                                  ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                                  : 'bg-white/[0.05] hover:bg-white/[0.1] text-slate-100 border border-white/[0.08]'
                               }`}
                             >
-                              <span>{isSelected ? '▶ Resume Playing' : 'Play Game →'}</span>
+                              {isSelected ? <Play className="w-3.5 h-3.5 fill-current" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                              <span>{isSelected ? 'Resume Playing' : 'Play Game'}</span>
                             </button>
                           </div>
                         );
@@ -3387,13 +3407,15 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       {/* If Experiment Finished: Show Theory Debrief */}
       {isExperimentFinished ? (
         <div className="space-y-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-emerald-400 font-bold text-sm bg-emerald-950/80 border border-emerald-800/80 px-3 py-1.5 rounded-lg font-mono">
-                ✓ Game {currentModuleIndex} of {totalModulesCount} Complete
+          <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap text-sm">
+              <span className="text-emerald-400 font-semibold font-mono inline-flex items-center gap-1">
+                <Check className="w-4 h-4" />
+                <span>Game {currentModuleIndex} of {totalModulesCount} Complete</span>
               </span>
-              <span className="text-sm text-slate-200">
-                You've completed {completedGameIds.length} of {totalModulesCount} games in the Solo Lab suite.
+              <span className="text-slate-600 hidden sm:inline">·</span>
+              <span className="text-slate-300">
+                {completedGameIds.length} of {totalModulesCount} completed
               </span>
             </div>
             <button
@@ -3402,9 +3424,10 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                 markGameCompleted(selectedModuleId);
                 resetExperiment(undefined, nextModule.id);
               }}
-              className="min-h-[56px] px-6 py-3.5 rounded-2xl text-base font-black bg-blue-600 hover:bg-blue-500 text-white shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto shrink-0"
+              className="min-h-[46px] px-5 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto shrink-0"
             >
-              <span>Proceed to Next Game (#{nextModuleIndex}: {nextModule.shortTitle}) →</span>
+              <span>Next Game (#{nextModuleIndex}: {nextModule.shortTitle})</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
           <TheoryDebrief
@@ -3428,34 +3451,42 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
             {/* ========================================================================= */}
             {/* STEP 1: VERBAL STORY & BRIEFING                                           */}
             {/* ========================================================================= */}
-            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-1 sm:px-2 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 lg:p-5 shadow-xl space-y-3.5 text-slate-100 max-w-4xl lg:max-w-7xl mx-auto">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800/80 pb-3">
+            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-0.5 sm:px-1 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
+              <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-5 text-slate-100 max-w-4xl lg:max-w-7xl mx-auto">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
                   <div>
-                    <span className="text-xs font-mono font-bold text-blue-400 uppercase tracking-wider block">
-                      Game {currentModuleIndex} of {totalModulesCount} · Step 1 of 5
-                    </span>
-                    <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-0.5">
+                    <div className="text-[11px] font-mono font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2 flex-wrap">
+                      <span className="text-sky-400">Game {currentModuleIndex} of {totalModulesCount}</span>
+                      <span>·</span>
+                      <span>Step 1 of 5</span>
+                      {availableModules[activeModuleIndex]?.category && (
+                        <>
+                          <span className="hidden sm:inline">·</span>
+                          <span className="hidden sm:inline text-slate-500">{availableModules[activeModuleIndex]?.category}</span>
+                        </>
+                      )}
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-bold text-slate-50 tracking-tight mt-1">
                       {availableModules[activeModuleIndex]?.title}
                     </h2>
                   </div>
 
                   <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
                     {/* Segmented Quick / Full Rules Switcher */}
-                    <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    <div className="flex items-center bg-[#090d16] p-1 rounded-xl border border-white/[0.08]">
                       <button
                         type="button"
                         onClick={() => {
                           toggleBriefingMode('simple');
                           setIsFullRulesExpanded(false);
                         }}
-                        className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                           !isFullRulesExpanded
-                            ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-300'
+                            ? 'bg-blue-600 text-white'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        <span>⚡ Quick</span>
+                        <span>Quick</span>
                       </button>
                       <button
                         type="button"
@@ -3463,19 +3494,15 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           toggleBriefingMode('expert');
                           setIsFullRulesExpanded(true);
                         }}
-                        className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                           isFullRulesExpanded
-                            ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-300'
+                            ? 'bg-blue-600 text-white'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        <span>🔬 Full Rules</span>
+                        <span>Full Rules</span>
                       </button>
                     </div>
-
-                    <span className="text-xs font-mono font-bold text-slate-400 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
-                      {availableModules[activeModuleIndex]?.category}
-                    </span>
                   </div>
                 </div>
 
@@ -3485,51 +3512,51 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   const simpleRule = renderSimpleRules(selectedModuleId);
 
                   return (
-                    <div className="space-y-4">
+                    <div className="space-y-5">
                       {/* ========================================================================= */}
                       {/* TOP 3 CHIPS: Your role, Your choices, How you win (Under ~10 words each)   */}
                       {/* ========================================================================= */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         {/* Chip 1: Your role */}
-                        <div className="bg-slate-950/90 rounded-2xl p-3 sm:p-3.5 border border-blue-500/30 flex items-start gap-3 shadow-sm hover:border-blue-500/50 transition-colors">
-                          <span className="text-xl sm:text-2xl p-2 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 shrink-0">
-                            🎭
+                        <div className="bg-[#090d16]/70 rounded-xl p-4 border border-white/[0.06] flex items-start gap-3">
+                          <span className="p-2 rounded-lg bg-blue-500/10 text-sky-400 shrink-0">
+                            <User className="w-4 h-4" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-400 block mb-0.5">
+                            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-sky-400 block mb-0.5">
                               Your role
                             </span>
-                            <p className="text-sm sm:text-base font-semibold text-white leading-snug">
+                            <p className="text-sm sm:text-[15px] font-semibold text-slate-100 leading-snug">
                               {quickChips.role}
                             </p>
                           </div>
                         </div>
 
                         {/* Chip 2: Your choices */}
-                        <div className="bg-slate-950/90 rounded-2xl p-3 sm:p-3.5 border border-emerald-500/30 flex items-start gap-3 shadow-sm hover:border-emerald-500/50 transition-colors">
-                          <span className="text-xl sm:text-2xl p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 shrink-0">
-                            ⚡
+                        <div className="bg-[#090d16]/70 rounded-xl p-4 border border-white/[0.06] flex items-start gap-3">
+                          <span className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 shrink-0">
+                            <Zap className="w-4 h-4" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-400 block mb-0.5">
+                            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-emerald-400 block mb-0.5">
                               Your choices
                             </span>
-                            <p className="text-sm sm:text-base font-semibold text-white leading-snug">
+                            <p className="text-sm sm:text-[15px] font-semibold text-slate-100 leading-snug">
                               {quickChips.choices}
                             </p>
                           </div>
                         </div>
 
                         {/* Chip 3: How you win */}
-                        <div className="bg-slate-950/90 rounded-2xl p-3 sm:p-3.5 border border-amber-500/30 flex items-start gap-3 shadow-sm hover:border-amber-500/50 transition-colors">
-                          <span className="text-xl sm:text-2xl p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 shrink-0">
-                            🏆
+                        <div className="bg-[#090d16]/70 rounded-xl p-4 border border-white/[0.06] flex items-start gap-3">
+                          <span className="p-2 rounded-lg bg-amber-500/10 text-amber-400 shrink-0">
+                            <Trophy className="w-4 h-4" />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400 block mb-0.5">
+                            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-amber-400 block mb-0.5">
                               How you win
                             </span>
-                            <p className="text-sm sm:text-base font-semibold text-white leading-snug">
+                            <p className="text-sm sm:text-[15px] font-semibold text-slate-100 leading-snug">
                               {quickChips.howYouWin}
                             </p>
                           </div>
@@ -3539,7 +3566,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       {/* ========================================================================= */}
                       {/* OPPONENT STRIP & DIRECT CTA BUTTON                                         */}
                       {/* ========================================================================= */}
-                      <div className="bg-slate-950/80 rounded-2xl p-3.5 sm:p-4 border border-slate-800 space-y-3.5">
+                      <div className="pt-4 border-t border-white/[0.08] space-y-3.5">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           {/* Active Opponent Info */}
                           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -3946,17 +3973,17 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                 paddingBottom: activeStep === 2 && !isRoundResolved && !isGamePickerExpanded ? `${mobileDockHeight + 12}px` : undefined
               }}
             >
-              <div className={`bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 lg:p-6 ${activeStep === 2 && !isRoundResolved ? 'pb-2 sm:pb-5 lg:pb-6' : ''} shadow-xl space-y-4 lg:space-y-5 text-slate-100 max-w-4xl lg:max-w-7xl mx-auto`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
+              <div className={`bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 ${activeStep === 2 && !isRoundResolved ? 'pb-2 sm:pb-6' : ''} space-y-5 text-slate-100 max-w-4xl lg:max-w-7xl mx-auto`}>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.08] pb-4">
                   <div>
-                    <span className="text-xs font-mono font-bold text-blue-400 uppercase tracking-wider block">
+                    <span className="text-[11px] font-mono font-semibold text-sky-400 uppercase tracking-wider block">
                       {selectedModuleId === 20
                         ? `Node ${centipedeNode} of 6 Chain · Step 2 of 5`
                         : totalRounds > 1
                         ? `Round ${currentRound} of ${totalRounds} · Step 2 of 5`
                         : `Single-Round Decision · Step 2 of 5`}
                     </span>
-                    <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-0.5">
+                    <h2 className="text-xl sm:text-2xl font-bold text-slate-50 tracking-tight mt-0.5">
                       {selectedModuleId === 20
                         ? `Submit Node ${centipedeNode} Decision`
                         : totalRounds > 1
@@ -5435,8 +5462,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
             {/* ========================================================================= */}
             {/* STEP 3: RESULT & KEY TAKEAWAY                                             */}
             {/* ========================================================================= */}
-            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-1 sm:px-2 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl space-y-5 text-slate-100 max-w-4xl mx-auto">
+            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-0.5 sm:px-1 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
+              <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-5 text-slate-100 max-w-4xl mx-auto">
                 {!isRoundResolved ? (
                   /* If round is not yet resolved, show clear prompt to complete choice */
                   <div className="bg-slate-950/90 rounded-2xl p-6 sm:p-8 border border-slate-800 text-center space-y-4">
@@ -5948,8 +5975,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
             {/* ========================================================================= */}
             {/* STEP 4: GO DEEPER (THEORY, BENCHMARKS & MATCH HISTORY)                    */}
             {/* ========================================================================= */}
-            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-1 sm:px-2 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl space-y-5 text-slate-100 max-w-4xl mx-auto">
+            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-0.5 sm:px-1 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
+              <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-5 text-slate-100 max-w-4xl mx-auto">
                 {!isRoundResolved ? (
                   <div className="bg-slate-950/90 rounded-2xl p-6 sm:p-8 border border-slate-800 text-center space-y-4">
                     <div className="text-4xl">🔍</div>
@@ -6737,8 +6764,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
             {/* ========================================================================= */}
             {/* STEP 5: QUICK CHECK QUIZ (EQUILIBRIUM MASTERY)                            */}
             {/* ========================================================================= */}
-            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-1 sm:px-2 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl space-y-5 text-slate-100 max-w-4xl mx-auto">
+            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-0.5 sm:px-1 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
+              <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-5 text-slate-100 max-w-4xl mx-auto">
                 {!isRoundResolved ? (
                   /* If round is not yet resolved */
                   <div className="bg-slate-950/90 rounded-2xl p-6 sm:p-8 border border-slate-800 text-center space-y-4">
@@ -6988,7 +7015,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
           {activeStep === 2 && !isRoundResolved && !isGamePickerExpanded && (
             <div
               ref={mobileDockRef}
-              className="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/98 backdrop-blur-xl border-t border-slate-800/90 shadow-[0_-12px_40px_rgba(0,0,0,0.95)] px-3 sm:px-4 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden flex flex-col gap-1.5 animate-in slide-in-from-bottom-2 duration-200"
+              className="fixed bottom-0 left-0 right-0 z-40 bg-[#090d16]/95 backdrop-blur-xl border-t border-white/[0.1] shadow-[0_-12px_40px_rgba(0,0,0,0.85)] px-3 sm:px-4 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden flex flex-col gap-1.5 animate-in slide-in-from-bottom-2 duration-200"
               role="region"
               aria-label="Choice decision dock"
             >

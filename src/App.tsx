@@ -280,7 +280,7 @@ export default function App() {
   };
 
   return (
-    <div className={`bg-slate-950 text-slate-100 font-sans selection:bg-blue-600 selection:text-white overflow-x-hidden max-w-full ${platformMode === 'solo' ? 'lg:min-h-screen pb-0' : 'min-h-screen pb-16'}`}>
+    <div className={`bg-[#090d16] text-slate-100 font-sans selection:bg-blue-600 selection:text-white overflow-x-hidden max-w-full ${platformMode === 'solo' ? 'lg:min-h-screen pb-0' : 'min-h-screen pb-16'}`}>
       {/* Global Header */}
       <Header
         authSession={platformMode === 'live' ? null : authSession}
@@ -304,7 +304,7 @@ export default function App() {
         sandboxGameId={sandboxGameId}
       />
 
-      <main className="max-w-7xl mx-auto px-2 sm:px-4 mt-1 sm:mt-1.5 max-w-full">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 mt-4 sm:mt-5 max-w-full">
 
         {platformMode === 'live' ? (
           <FirebaseLiveClass />
@@ -326,35 +326,31 @@ export default function App() {
             studentId={studentInfo.id || authSession?.id || 'default_student'}
           />
         ) : platformMode === 'sandbox' ? (
-          <div className="space-y-4">
-            <div className="bg-slate-900/95 border border-slate-800/80 rounded-2xl p-3.5 sm:p-4 shadow-xl backdrop-blur-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-400 flex items-center justify-center font-bold text-lg border border-blue-500/30 shadow-xs shrink-0">
-                  ∫
+          <div className="space-y-5">
+            {/* Unboxed Laboratory Workspace Bar */}
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-white/[0.08]">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 uppercase tracking-wider">
+                  <span className="text-sky-400 font-semibold">What-If Lab</span>
+                  <span>·</span>
+                  <span>28 Models</span>
+                  <span className="hidden sm:inline">·</span>
+                  <span className="hidden sm:inline">Real-Time Equilibrium Solver</span>
                 </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">What-If Lab</h2>
-                    <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded-full bg-emerald-950/70 text-emerald-300 border border-emerald-800/60 flex items-center gap-1.5 shadow-xs">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                      28 Models
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Live parameter calibration, continuous best-response curves, and real-time Nash equilibrium solver
-                  </p>
-                </div>
+                <h1 className="text-xl sm:text-2xl font-bold text-slate-50 tracking-tight">
+                  Interactive Parameter Sandbox
+                </h1>
               </div>
 
-              <div className="flex items-center gap-2.5 self-stretch lg:self-auto w-full lg:w-auto">
+              <div className="flex items-center gap-3 self-stretch lg:self-auto w-full lg:w-auto">
                 <label htmlFor="sandbox-model-select" className="text-xs font-medium text-slate-400 shrink-0 hidden sm:inline">
-                  Select Game:
+                  Model
                 </label>
                 <select
                   id="sandbox-model-select"
                   value={sandboxGameId}
                   onChange={(e) => setSandboxGameId(parseInt(e.target.value, 10))}
-                  className="w-full sm:w-80 md:w-96 bg-slate-800 hover:bg-slate-700/60 text-white font-semibold text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm transition-colors"
+                  className="w-full sm:w-80 md:w-96 bg-[#111827] hover:bg-[#172033] text-slate-100 font-medium text-xs sm:text-[13px] px-3.5 py-2.5 rounded-xl border border-white/[0.12] cursor-pointer focus:outline-none focus:border-sky-400 transition-colors"
                   aria-label="Select Game Model"
                 >
                   {CURRICULUM_TIERS.map(tier => (
@@ -367,7 +363,7 @@ export default function App() {
                     </optgroup>
                   ))}
                   <optgroup label="General Tools & Scratchpads">
-                    <option value={999}>⚖️ Universal 2×2 Matrix Solver (Custom Homework / Scratchpad)</option>
+                    <option value={999}>Universal 2×2 Matrix Solver (Custom Scratchpad)</option>
                   </optgroup>
                 </select>
               </div>
@@ -396,28 +392,30 @@ export default function App() {
           </div>
         ) : !authSession || authSession.role === 'guest' ? (
           /* Guest attempted to enter Live Class without Room Session */
-          <div className="max-w-md mx-auto my-12 bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 text-center shadow-2xl space-y-4">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-600/20 border border-blue-500/40 text-blue-400 flex items-center justify-center text-2xl font-bold font-mono">
+          <div className="max-w-md mx-auto my-12 bg-[#111827] border border-white/[0.08] rounded-2xl p-6 sm:p-8 text-center space-y-5">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-blue-600/15 border border-blue-400/30 text-sky-400 flex items-center justify-center text-xl font-bold font-mono">
               Γ
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-white">Join Live Classroom Session</h2>
-            <p className="text-sm text-slate-300">
-              To participate in synchronized multiplayer rounds with your instructor and classmates, please enter your room PIN and student name.
-            </p>
-            <div className="pt-2 flex flex-col gap-2.5">
+            <div className="space-y-2">
+              <h2 className="text-xl font-bold text-slate-50">Join Live Classroom Session</h2>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                Enter your room PIN and student name to participate in synchronized multiplayer rounds with your class.
+              </p>
+            </div>
+            <div className="pt-1 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={() => setIsLiveSignInOpen(true)}
-                className="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold text-sm rounded-xl shadow-lg transition-all cursor-pointer"
+                className="w-full min-h-[44px] py-3 px-4 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm rounded-xl transition-colors cursor-pointer"
               >
-                🎓 Enter Room PIN & Join Class
+                Enter Room PIN &amp; Join Class
               </button>
               <button
                 type="button"
                 onClick={() => setPlatformMode('solo')}
-                className="w-full py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs rounded-xl border border-slate-700 transition-all cursor-pointer"
+                className="w-full min-h-[44px] py-2.5 px-4 bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 hover:text-white font-medium text-xs rounded-xl border border-white/[0.08] transition-colors cursor-pointer"
               >
-                🧪 Return to Solo Practice Lab (No Sign-In Needed)
+                Return to Solo Lab
               </button>
             </div>
           </div>
