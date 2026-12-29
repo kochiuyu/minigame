@@ -4,6 +4,8 @@ import { GoogleAuthProvider, onAuthStateChanged, signInAnonymously, signInWithPo
 import type { User } from 'firebase/auth';
 import { onValue, ref, remove, runTransaction, serverTimestamp, set, update } from 'firebase/database';
 import { auth, db } from '../firebase';
+import { canJoinRound, connectionNotice, connectionState, studentStatus } from '../liveSession';
+import type { WriteState } from '../liveSession';
 import {
   BOT_ALIAS, CENTIPEDE_FIRST, CENTIPEDE_SECOND, PUBLIC_GOODS_GROUP_SIZE, advanceCentipede, advancePracticeCentipede, advanceRepeated, auctionBid, auctionPayoff, firstPriceAuctionPayoff, beautyContest, bertrandPrice, commonValueBid, commonValueOutcome, dollarAuctionBid, cournotQuantity, hotellingLocation, centipedeTurnResults, classParticipants, contributionAmount, demandAmount, finishRound, gameFor, groupParticipants, guessAmount, investAmount, lemonsOffer, lemonsPayoff, offerAmount, pairParticipants, pointsFor, practiceCentipedePoints, prepareEntryResponses, prepareLemonsResponses, prepareSignalingResponses, prepareTrustResponses, prepareUltimatumResponses, publicGoodsPoints, randomAuctionValue, randomLemonsQuality, randomSurveySignal, randomBeautyGuess, randomChoice, randomReturn, returnAmount, randomStudentAlias, rankClassScores, repeatedTurnResults, resolveResults, signalingPoints, shuffleAliasIcon, submissionProgress, summarizeRound, travelerClaim, trawlerAmount,
 } from '../liveMatch';
@@ -13,20 +15,58 @@ import { LiveGamePicker } from './LiveGamePicker';
 import { ClassJoinQr } from './ClassJoinQr';
 import { CentipedeTree } from './CentipedeTree';
 import { FinalAnalysis, RoundAnalysis } from './RoundAnalysis';
+import { formatUnit } from '../data/glossaryData';
 
 const ROOM = 'DOTE-3090';
 const ROOT = `rooms/${ROOM}-pairs`;
 const INSTRUCTOR_EMAIL = 'kochiuyu@gmail.com';
 function errorText(error: unknown): string {
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : '';
+  if (code === 'auth/network-request-failed') return 'Couldn’t sign in. Check your connection and try again.';
+  if (code === 'auth/popup-closed-by-user') return 'Sign-in closed. You can try again.';
+  if (code === 'auth/popup-blocked') return 'Allow the Google sign-in window for this site and try again.';
+  if (code === 'PERMISSION_DENIED' || code === 'permission-denied') return 'The class did not accept this request. Check the current round before trying again.';
   return error instanceof Error ? error.message : 'Could not connect. Please try again.';
+}
+
+function useClassConnection() {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [connected, setConnected] = useState(false);
+  const [previouslyConnected, setPreviouslyConnected] = useState(false);
+  useEffect(() => {
+    const checkNetwork = () => setOnline(navigator.onLine);
+    const unsubscribe = onValue(ref(db, '.info/connected'), snapshot => {
+      const active = snapshot.val() === true;
+      setConnected(active);
+      if (active) setPreviouslyConnected(true);
+    });
+    window.addEventListener('online', checkNetwork);
+    window.addEventListener('offline', checkNetwork);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('online', checkNetwork);
+      window.removeEventListener('offline', checkNetwork);
+    };
+  }, []);
+  return connectionState(online, connected, previouslyConnected);
 }
 
 export function FirebaseLiveClass() {
   const leavingRef = useRef(false);
   const practiceResultRef = useRef<HTMLDivElement>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [alias, setAlias] = useState(() => sessionStorage.getItem('liveAlias') || '');
-  const [config, setConfig] = useState<RoomConfig | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [alias, setAlias] = useState(() => {
+    try { return sessionStorage.getItem('liveAlias') || ''; }
+    catch { return ''; }
+  });
+  // A missing snapshot is different from a confirmed empty room.
+  const [config, setConfig] = useState<RoomConfig | null | undefined>(undefined);
+  const connection = useClassConnection();
+  const connected = connection === 'Connected';
+  const [registration, setRegistration] = useState<WriteState>('idle');
+  const [matching, setMatching] = useState<WriteState>('idle');
+  const [sendingChoice, setSendingChoice] = useState(false);
   const [participant, setParticipant] = useState<Participant | null | undefined>(undefined);
   const [participants, setParticipants] = useState<Record<string, Participant>>({});
   const [assignment, setAssignment] = useState<Assignment | null | undefined>(undefined);
@@ -60,7 +100,9 @@ export function FirebaseLiveClass() {
   const [practiceValuation, setPracticeValuation] = useState(() => randomAuctionValue());
   const [practiceSurvey, setPracticeSurvey] = useState(() => randomSurveySignal());
   const [practiceQuality, setPracticeQuality] = useState<'High' | 'Low'>(() => Math.random() < 0.5 ? 'High' : 'Low');
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(false);
+  const busy = working || !connected || registration === 'pending' || matching === 'pending';
+  const [slowConnection, setSlowConnection] = useState(false);
   const [error, setError] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const instructor = Boolean(user?.email === INSTRUCTOR_EMAIL && user.emailVerified);
@@ -103,7 +145,20 @@ export function FirebaseLiveClass() {
   useEffect(() => onAuthStateChanged(auth, next => {
     if (!next) leavingRef.current = false;
     setUser(next);
+    setAuthReady(true);
+  }, err => {
+    setError(errorText(err));
+    setAuthReady(true);
   }), []);
+
+  useEffect(() => {
+    if (connected) {
+      setSlowConnection(false);
+      return;
+    }
+    const timeout = window.setTimeout(() => setSlowConnection(true), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [connected]);
 
   useEffect(() => {
     const unsubscribe = onValue(ref(db, '.info/serverTimeOffset'), snapshot => setServerTimeOffset(snapshot.val() || 0));
@@ -112,7 +167,10 @@ export function FirebaseLiveClass() {
   }, []);
 
   useEffect(() => {
-    setConfig(null);
+    setConfig(undefined);
+    setRegistration('idle');
+    setMatching('idle');
+    setConfirmClear(false);
     setParticipant(undefined);
     setParticipants({});
     setAssignment(undefined);
@@ -165,29 +223,51 @@ export function FirebaseLiveClass() {
   }, [user, instructor]);
 
   useEffect(() => {
-    if (leavingRef.current || !user?.isAnonymous || !config || config.phase === 'finished' || participant !== null || !alias.trim()) return;
+    if (!connected || leavingRef.current || !user?.isAnonymous || !config || config.phase === 'finished' ||
+        participant !== null || !alias.trim() || registration !== 'idle') return;
+    setRegistration('pending');
     set(ref(db, `${ROOT}/participants/${user.uid}`), { alias: alias.trim() })
-      .catch(err => setError(errorText(err)));
-  }, [user, config, participant, alias]);
+      .then(() => setRegistration('idle'))
+      .catch(() => setRegistration('failed'));
+  }, [user, config, participant, alias, connected, registration]);
+
+  useEffect(() => setMatching('idle'), [config?.round]);
 
   useEffect(() => {
-    if (!user?.isAnonymous || config?.phase !== 'playing' || !participant || assignment !== null || ([2, 5, 10, 16, 19, 28, 30].includes(config.gameId) && config.step === 'respond') || (config.gameId === 6 && (config.repeatedTurn || 1) > 1)) return;
+    if (!connected || leavingRef.current || !user?.isAnonymous || !config || !canJoinRound(config) ||
+        !participant || registration !== 'idle' || assignment !== null || matching !== 'idle') return;
+    setMatching('pending');
     const fallback: Assignment = config.gameId === 11
       ? { round: config.round, kind: 'class', opponentAlias: 'Class', role: 'first' }
       : config.gameId === 12
       ? { round: config.round, kind: 'group', groupId: user.uid, groupSize: 1, opponentAlias: 'Public goods group', role: 'first' }
       : { round: config.round, kind: 'bot', opponentAlias: BOT_ALIAS, role: 'first', ...([7, 8].includes(config.gameId) ? { valuation: randomAuctionValue() } : {}), ...(config.gameId === 24 ? { valuation: randomSurveySignal() } : {}), ...(config.gameId === 10 ? { quality: randomLemonsQuality() } : {}) };
-    set(ref(db, `${ROOT}/assignments/${user.uid}`), fallback).catch(() => {
-      // A human assignment may have reached the server before this listener updated.
-    });
-  }, [user, config, participant, assignment]);
+    set(ref(db, `${ROOT}/assignments/${user.uid}`), fallback)
+      .then(() => setMatching('idle'))
+      // A human assignment can win the race. In that case the listener takes precedence.
+      .catch(() => setMatching('failed'));
+  }, [user, config, participant, assignment, connected, registration, matching]);
 
   async function run(action: () => Promise<unknown>) {
-    setBusy(true);
+    setWorking(true);
     setError('');
     try { await action(); }
     catch (err) { setError(errorText(err)); }
-    finally { setBusy(false); }
+    finally { setWorking(false); }
+  }
+
+  // Local Firebase events arrive before the server has accepted a write.
+  async function submitChoice(action: () => Promise<unknown>) {
+    if (busy || sendingChoice) return;
+    setSendingChoice(true);
+    try { await run(action); }
+    finally { setSendingChoice(false); }
+  }
+
+  function joinAsStudent() {
+    if (working || connection === 'Offline' || !alias.trim()) return;
+    saveAlias(alias.trim());
+    void run(() => signInAnonymously(auth));
   }
 
   async function leave() {
@@ -384,7 +464,8 @@ export function FirebaseLiveClass() {
 
   function saveAlias(next: string) {
     setAlias(next);
-    sessionStorage.setItem('liveAlias', next);
+    try { sessionStorage.setItem('liveAlias', next); }
+    catch { /* Keep the alias in memory if the browser restricts storage. */ }
   }
 
   const round = config?.round || 0;
@@ -440,14 +521,20 @@ export function FirebaseLiveClass() {
   const stepSubmitted = stepStudents.filter(uid => submissions[uid]?.round === round).length;
   const progressTotal = repeated ? repeatedActors.length : centipede ? centipedeActors.length : staged ? stepStudents.length : progress.joined;
   const progressDone = repeated ? repeatedReady : centipede ? centipedeReady : staged ? stepSubmitted : progress.submitted;
+  const timerTotalSeconds = (config?.timerMinutes || 0) * 60 + (config?.timerExtraSeconds || 0);
   const timerSeconds = config?.timerMinutes && config.timerStartedAt
-    ? Math.max(0, Math.ceil((config.timerStartedAt + (config.timerMinutes * 60 + (config.timerExtraSeconds || 0)) * 1000 - clockNow - serverTimeOffset) / 1000))
+    ? Math.min(timerTotalSeconds, Math.max(0, Math.ceil((config.timerStartedAt + timerTotalSeconds * 1000 - clockNow - serverTimeOffset) / 1000)))
     : null;
   const timerLabel = timerSeconds === null ? '' : `${Math.floor(timerSeconds / 60)}:${String(timerSeconds % 60).padStart(2, '0')}`;
-  const timerTotalSeconds = (config?.timerMinutes || 0) * 60 + (config?.timerExtraSeconds || 0);
   const timerPercent = timerSeconds === null || timerTotalSeconds === 0 ? 0 : Math.min(100, timerSeconds / timerTotalSeconds * 100);
-  const clearControls = config && <div className="rounded-xl border border-rose-500/25 bg-rose-500/[0.06] p-4 space-y-3">
-    <h3 className="font-semibold text-rose-200 text-sm">Clear class data</h3>
+  const status = user?.isAnonymous ? studentStatus({
+    config, hasAlias: Boolean(alias.trim()),
+    enrolled: participant === undefined ? undefined : Boolean(participant),
+    assignment, registration, matching, roleLabel, groupCapacity: PUBLIC_GOODS_GROUP_SIZE,
+  }) : null;
+  const notice = connectionNotice(connection, Boolean(user), slowConnection);
+  const clearControls = config && <details className="rounded-xl border border-rose-500/25 bg-rose-500/[0.06] p-4 space-y-3">
+    <summary className="cursor-pointer font-semibold text-rose-200 text-sm">Clear class data</summary>
     <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">This erases the class report, student aliases, choices, and scores from Firebase. Students will lose access to their reports. You can then start a new class.</p>
     {confirmClear ? <div className="space-y-3" role="group" aria-label="Confirm clearing class data">
       <p className="font-semibold text-rose-200 text-sm">Clear this class permanently?</p>
@@ -456,21 +543,34 @@ export function FirebaseLiveClass() {
         <button type="button" disabled={busy} onClick={() => setConfirmClear(false)} className="min-h-[40px] rounded-xl border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] px-4 py-2 text-sm font-medium text-slate-200 transition-colors cursor-pointer disabled:opacity-50">Cancel</button>
       </div>
     </div> : <button type="button" disabled={busy} onClick={() => setConfirmClear(true)} className="min-h-[40px] rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-4 py-2 text-sm font-semibold text-rose-200 transition-colors cursor-pointer disabled:opacity-50">{config.phase === 'finished' ? 'Clear finished class' : 'End class and clear data'}</button>}
-  </div>;
+  </details>;
 
   return (
     <section className="mx-auto max-w-4xl space-y-5 text-slate-100 pb-10">
-      {/* Unboxed Live Class Header */}
-      <div className="pb-4 border-b border-white/[0.08] space-y-2">
-        <p className="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-semibold">Live Class</p>
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-50 tracking-tight">{config?.phase === 'finished' ? 'Class complete' : config ? game.title : 'Live Classroom Session'}</h1>
-        <p className="text-sm text-slate-400">{config ? `Round ${round}${config.totalRounds ? ` of ${config.totalRounds}` : ''} · ${config.phase === 'lobby' ? 'Waiting for students' : config.phase === 'playing' ? 'In progress' : config.phase === 'revealed' ? 'Results ready' : 'Final report ready'}` : 'Join an instructor-led round or practice privately against a random bot.'}</p>
+      <header className="pb-4 border-b border-white/10 space-y-2">
+        <div className="flex flex-wrap gap-2 items-center justify-between">
+          <p className="text-xs font-mono uppercase tracking-wider text-sky-300 font-semibold">Live Class</p>
+          <span role="status"
+            className={`inline-flex items-center gap-2 text-xs font-semibold ${connected ? 'text-emerald-300' : 'text-amber-300'}`}>
+            <span aria-hidden="true" className="w-2 h-2 rounded-full bg-current" />{connection}
+          </span>
+        </div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+          {config?.phase === 'finished' ? 'Class complete' : config ? game.title : user ? 'Classroom' : 'Join your class'}
+        </h1>
+        {config && <p className="text-sm text-slate-300">
+          Round {round}{config.totalRounds ? ` of ${config.totalRounds}` : ''} · {config.phase === 'lobby' ? 'Lobby'
+            : config.phase === 'playing' ? 'In progress' : config.phase === 'revealed' ? 'Results ready' : 'Final report ready'}
+        </p>}
         {config && <details className="mt-3 rounded-xl border border-white/[0.08] bg-[#111827] px-4 py-2.5 text-sm">
           <summary className="cursor-pointer font-semibold text-sky-300">Game rules and scoring</summary>
           <p className="mt-2.5 text-slate-300 leading-relaxed">{game.rules}</p>
           {!(game.id === 20 && config.phase === 'playing') && <p className="mt-2 text-slate-400 leading-relaxed">{game.payoffs}</p>}
         </details>}
-      </div>
+      </header>
+      {notice && <div role="alert" className="text-sm rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-amber-100">
+        {notice}
+      </div>}
 
       {error && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-rose-200">{error}</p>}
 
@@ -478,28 +578,37 @@ export function FirebaseLiveClass() {
         <p className="text-xs font-mono uppercase tracking-wider opacity-80">Time remaining</p>
         <p className="text-3xl font-bold font-mono tabular-nums">{timerLabel}{timerSeconds === 0 ? ' · Time is up' : ''}</p>
         <div className="h-1.5 overflow-hidden rounded-full bg-[#090d16]" aria-hidden="true"><div className="h-full bg-current transition-[width] duration-1000" style={{ width: `${timerPercent}%` }} /></div>
-        <p className="text-xs text-slate-300">The instructor decides when to advance or reveal. You can still submit while this round is open.</p>
+        <p className="text-xs text-slate-300">{connected ? 'The instructor controls when the round closes.' : 'The timer may change when you reconnect.'}</p>
       </div>}
 
-      {!user && (
-        <div className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#111827] p-5 sm:p-6">
-          <div className="space-y-1">
-            <h2 className="text-lg font-bold text-slate-50">Join a class round</h2>
-            <p id="alias-help" className="text-xs sm:text-sm text-slate-400">Pick a random classroom alias or type your own before joining (no student ID required).</p>
-          </div>
+      {!authReady && <p role="status" className="text-slate-300">Checking for an existing session…</p>}
+      {authReady && !user && (
+        <form className="space-y-4 rounded-2xl border border-white/10 bg-[#111827] p-4 sm:p-6"
+          onSubmit={event => { event.preventDefault(); joinAsStudent(); }}>
           <div className="space-y-2">
-            <label htmlFor="live-alias" className="block text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">Classroom alias</label>
-            <input id="live-alias" value={alias} maxLength={30} onChange={event => saveAlias(event.target.value)} aria-describedby="alias-help" placeholder="e.g. Clever Fox" className="w-full rounded-xl bg-[#090d16] border border-white/[0.12] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none transition-colors" />
+            <label htmlFor="live-alias" className="block text-base font-semibold text-slate-100">Your classroom alias</label>
+            <p id="alias-help" className="text-sm text-slate-300">Choose a nickname or generate one. Your class will see it on the scoreboard. No student ID needed.</p>
+            <input id="live-alias" value={alias} required disabled={working} autoComplete="off" enterKeyHint="go" maxLength={30} onChange={event => saveAlias(event.target.value)} aria-describedby="alias-help" placeholder="e.g. Clever Fox" className="w-full rounded-xl bg-[#090d16] border border-white/[0.12] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none transition-colors" />
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => saveAlias(randomStudentAlias())} className="min-h-[40px] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer flex items-center gap-1.5"><Dices className="w-3.5 h-3.5 text-sky-400" /><span>Random alias</span></button>
-            <button type="button" disabled={!alias.trim()} onClick={() => saveAlias(shuffleAliasIcon(alias))} className="min-h-[40px] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 text-amber-400" /><span>New icon</span></button>
+            <button type="button" disabled={working} onClick={() => saveAlias(randomStudentAlias())} className="min-h-11 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer flex items-center gap-1.5"><Dices className="w-3.5 h-3.5 text-sky-400" /><span>Random alias</span></button>
+            <button type="button" disabled={working || !alias.trim()} onClick={() => saveAlias(shuffleAliasIcon(alias))} className="min-h-11 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 text-amber-400" /><span>New icon</span></button>
           </div>
-          <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-3">
-            <button disabled={busy || !alias.trim()} onClick={() => run(() => signInAnonymously(auth))} className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">Join as student</button>
-            <button disabled={busy} onClick={() => run(() => signInWithPopup(auth, new GoogleAuthProvider()))} className="min-h-[44px] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors cursor-pointer disabled:opacity-40">Instructor sign in (Google)</button>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <button type="submit" disabled={working || !alias.trim() || connection === 'Offline'}
+              className="min-h-12 rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 font-semibold text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-50">
+              Join as student
+            </button>
+            <button type="button" disabled={working || connection === 'Offline'}
+              onClick={() => run(() => signInWithPopup(auth, new GoogleAuthProvider()))}
+              className="min-h-11 text-sm font-medium text-sky-300 hover:text-white sm:px-3 cursor-pointer disabled:opacity-50">
+              Instructor sign in (Google)
+            </button>
           </div>
-        </div>
+          <p role="status" className="text-sm text-slate-300">
+            {working ? 'Signing in…' : 'After you join, stay on this page. The instructor starts the round.'}
+          </p>
+        </form>
       )}
 
       {user && !instructor && !user.isAnonymous && (
@@ -510,15 +619,23 @@ export function FirebaseLiveClass() {
       )}
 
       {user && (user.isAnonymous || instructor) && (
-        <div className="space-y-5 rounded-2xl border border-white/[0.08] bg-[#111827] p-5 sm:p-6">
-          <div className="flex flex-wrap justify-between gap-3 items-center pb-3.5 border-b border-white/[0.08]">
-            <p className="text-xs font-mono uppercase tracking-wider text-slate-400">{instructor ? <span className="text-sky-400 font-semibold">Instructor Console</span> : <>Student · <span className="text-slate-100 font-semibold">{participant?.alias || alias.trim() || 'Guest'}</span></>}</p>
-            <button onClick={leave} disabled={busy} className="text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"><LogOut className="w-3.5 h-3.5" /><span>Leave</span></button>
+        <div className="space-y-4 rounded-2xl border border-white/10 bg-[#111827] p-3 sm:p-6">
+          <div className="flex justify-between gap-3 items-center pb-2 border-b border-white/10">
+            <p className="min-w-0 break-words text-sm text-slate-400">{instructor ? <span className="text-sky-300 font-semibold">Instructor console</span>
+              : <>Student · <span className="text-slate-100 font-semibold">{participant?.alias || alias.trim() || 'Guest'}</span></>}</p>
+            <button type="button" onClick={leave} disabled={busy} className="min-h-10 text-sm font-medium text-slate-300 hover:text-white cursor-pointer disabled:opacity-50 flex items-center gap-1.5">
+              <LogOut className="w-4 h-4" />Leave
+            </button>
           </div>
+          {status && <div role="status" className={`rounded-xl border p-3.5 break-words ${status.ready
+            ? 'border-emerald-400/25 bg-emerald-400/5' : 'border-sky-400/25 bg-sky-400/5'}`}>
+            <p className={`font-semibold ${status.ready ? 'text-emerald-300' : 'text-sky-300'}`}>{status.title}</p>
+            {status.detail && <p className="text-sm text-slate-200 mt-1">{status.detail}</p>}
+          </div>}
 
-          {instructor ? (
+          {instructor ? config === undefined ? <p role="status">Checking for an existing class…</p> : (
             <>
-              <p className="font-semibold text-slate-100">{config ? config.phase === 'finished' ? `All ${config.totalRounds} rounds complete` : `Round ${round}${config.totalRounds ? ` of ${config.totalRounds}` : ''} · ${config.phase === 'lobby' ? 'Waiting for students' : config.phase === 'playing' ? 'Collecting choices' : 'Results revealed'}` : 'No active class'}</p>
+              {!config && <h2 className="text-lg font-semibold">Start a new class</h2>}
               {config && config.phase !== 'finished' && <ClassJoinQr key={config.phase} defaultOpen={config.phase === 'lobby'} />}
               {legacyClass && <p className="text-xs sm:text-sm text-amber-200">This class began before round limits were added. It can continue as before; start a new class to set a round limit and save a final report.</p>}
               {!config && <>
@@ -545,10 +662,13 @@ export function FirebaseLiveClass() {
                     {[0, 1, 2, 3, 5, 10].map(minutes => <option key={minutes} value={minutes}>{minutes === 0 ? 'No timer' : `${minutes} minute${minutes === 1 ? '' : 's'}`}</option>)}
                   </select>
                 </div>
-                <p className="text-sm font-mono font-semibold text-sky-300 tabular-nums">{joinedStudents.length} students joined</p>
-                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">{classwide ? 'All students submit one private guess. Late students can join this round; only submitted guesses count toward the target.' : publicGoods
-                  ? 'Students are randomly grouped in fours. Bots fill empty seats, and late students play with three bots.'
-                  : 'Pairing is random each round. An odd student gets a bot; students who join later get a bot too.'}</p>
+                <p role="status" className="font-semibold text-emerald-300">
+                  {joinedStudents.length === 0 ? 'Waiting for students to join' : `${joinedStudents.length} student${joinedStudents.length === 1 ? '' : 's'} joined`}
+                </p>
+                <p className="text-sm text-slate-300">{classwide
+                  ? 'Everyone guesses privately. Only submitted guesses count toward the target.'
+                  : publicGoods ? 'Students play in groups of four. Random bots fill empty seats.'
+                  : 'When the class is ready, start the round to make random pairs. Anyone without a partner plays a bot.'}</p>
                 <button disabled={busy || joinedStudents.length === 0} onClick={startPairing} className="min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40">{classwide ? 'Start classwide round' : publicGoods ? 'Make groups and start round' : 'Pair students and start round'}</button>
               </>}
               {config?.phase === 'playing' && <>
@@ -558,8 +678,10 @@ export function FirebaseLiveClass() {
                   <div className="h-1.5 overflow-hidden rounded-full bg-[#090d16]" aria-hidden="true"><div className="h-full bg-current transition-[width] duration-1000" style={{ width: `${timerPercent}%` }} /></div>
                   <button type="button" disabled={busy} onClick={() => run(() => update(ref(db, `${ROOT}/config`), { timerExtraSeconds: (config.timerExtraSeconds || 0) + 60 }))} className="min-h-[36px] rounded-lg border border-current/40 hover:bg-white/[0.06] px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50">Add 1 minute</button>
                 </div>}
-                <p className="text-sm text-slate-300 font-mono tabular-nums">{classwide ? `${roundAssignments.length} students in the classwide contest` : publicGoods ? `${groupSizes.size} groups of four · ${plannedBotSeats} planned bot seats`
-                  : `${roundAssignments.filter(item => item.kind === 'student').length / 2} student pairs · ${roundAssignments.filter(item => item.kind === 'bot').length} bot matches`}</p>
+                <p className="text-sm text-slate-300 tabular-nums">{classwide
+                  ? `${formatUnit(roundAssignments.length, 'student')} in the classwide contest`
+                  : publicGoods ? `${formatUnit(groupSizes.size, 'group')} of four · ${formatUnit(plannedBotSeats, 'planned bot seat')}`
+                  : `${formatUnit(roundAssignments.filter(item => item.kind === 'student').length / 2, 'student pair')} · ${formatUnit(roundAssignments.filter(item => item.kind === 'bot').length, 'bot match', 'bot matches')}`}</p>
               <p role="status" className="font-semibold text-slate-100 tabular-nums">{repeated ? repeatedTurn <= 5 ? `Turn ${repeatedTurn} of 5 · ${repeatedReady} of ${repeatedActors.length} students decided` : 'All five turns complete' : centipede ? centipedeNode <= 6 ? `Node ${centipedeNode} of 6 · ${centipedeReady} of ${centipedeActors.length} active students decided` : 'All Centipede chains have ended' : staged ? `${stepSubmitted} of ${stepStudents.length} ${config.step === 'offer' ? entry ? 'first movers decided' : trust ? 'investors invested' : signaling ? 'sellers signaled' : lemons ? 'buyers offered' : 'proposers offered' : entry ? 'second movers decided' : trust ? 'trustees returned' : signaling ? 'buyers decided' : lemons ? 'sellers decided' : 'responders decided'}` : `${progress.submitted} of ${progress.joined} joined students submitted`}</p>
               {progressTotal > 0 && <div className="h-2 overflow-hidden rounded-full bg-[#090d16] border border-white/[0.06]" role="progressbar" aria-label="Student decisions submitted" aria-valuenow={progressDone} aria-valuemin={0} aria-valuemax={progressTotal}>
                 <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, progressDone / progressTotal * 100)}%` }} />
@@ -610,15 +732,13 @@ export function FirebaseLiveClass() {
               </div>}
               {config?.phase !== 'finished' && clearControls}
             </>
-          ) : !config ? (
-            <p>Waiting for the instructor to start the class. You can open bot practice below.</p>
-          ) : config.phase === 'finished' ? (
+          ) : !config ? null : config.phase === 'finished' ? (
             <FinalAnalysis summaries={publishedSummaries} personalResults={personalResults} alias={participant?.alias || alias.trim()} leaderboard={finalLeaderboard} viewerUid={user?.uid} studentView />
-          ) : !participant ? (
-            <p>{alias.trim() ? 'Joining classroom…' : 'Your alias is missing. Leave and rejoin with an alias.'}</p>
+          ) : !participant || registration === 'pending' ? (
+            registration === 'failed' && <button type="button" disabled={busy} onClick={() => setRegistration('idle')}
+              className="min-h-11 rounded-xl bg-blue-600 px-4 font-semibold disabled:opacity-50">Try joining again</button>
           ) : config.phase === 'lobby' ? (
-            <div className="space-y-2">
-              <p>Waiting for the instructor to pair students in round {round}{config.totalRounds ? ` of ${config.totalRounds}` : ''} ({game.title}). You can open bot practice below.</p>
+            <div>
               {config.totalRounds && round > 1 && !config.summaries?.[round - 1] && <p className="text-sm text-blue-200">The previous round's results will appear when the class ends.</p>}
             </div>
           ) : config.phase === 'revealed' ? (
@@ -635,65 +755,61 @@ export function FirebaseLiveClass() {
               </>}
               {currentResult.fallback && <p className="text-amber-300">{currentResult.group ? 'A random bot filled each missing group seat.' : 'Your partner did not submit, so a random bot took their place.'}</p>}
             </div> : <p>{currentSubmission ? 'Calculating your result…' : 'No choice submitted this round.'}</p>
-          ) : !currentAssignment ? (
-            <div className="space-y-2">
-              <p>{repeated && repeatedTurn > 1 ? 'This five-turn match has started. You can join the next class round.' : staged && config.step === 'respond' ? entry ? `${deterrence ? 'Incumbents' : 'First movers'} have already chosen. You can join the next round.` : trust ? 'Investments are already with trustees. You can join the next round.' : 'Offers are already with responders. You can join the next round.'
-                : classwide ? 'Joining the classwide contest. Late guesses can still count before reveal.'
-                  : publicGoods ? 'Finding your group. If you joined late, three random bots will fill the other seats.'
-                  : 'Finding your match. If you joined after pairing, a bot will take the other seat.'}</p>
-              {!(staged && config.step === 'respond') && !(repeated && repeatedTurn > 1) && <button disabled={busy} onClick={() => run(() => set(ref(db, `${ROOT}/assignments/${user.uid}`),
-                classwide ? { round, kind: 'class', opponentAlias: 'Class', role: 'first' }
-                  : publicGoods ? { round, kind: 'group', groupId: user.uid, groupSize: 1, opponentAlias: 'Public goods group', role: 'first' }
-                  : { round, kind: 'bot', opponentAlias: BOT_ALIAS, role: 'first', ...([7, 8].includes(game.id) ? { valuation: randomAuctionValue() } : {}), ...(game.id === 24 ? { valuation: randomSurveySignal() } : {}), ...(game.id === 10 ? { quality: randomLemonsQuality() } : {}) }))} className="text-sm underline">{classwide ? 'Try joining contest' : 'Try bot fallback'}</button>}
-            </div>
+          ) : !currentAssignment || matching === 'pending' ? (
+            matching === 'failed' && canJoinRound(config) && <button type="button" disabled={busy} onClick={() => setMatching('idle')}
+              className="min-h-11 rounded-xl bg-blue-600 px-4 font-semibold disabled:opacity-50">Retry pairing</button>
+          ) : sendingChoice ? (
+            <p role="status" className="rounded-xl bg-sky-950 p-4 text-sky-100">
+              {connected ? 'Sending your choice…' : 'Choice not confirmed yet. Keep this page open to finish sending.'}
+            </p>
           ) : repeated ? (
             <div className="space-y-3">
-              <p className="font-bold">Round {round}: five turns with {currentAssignment.opponentAlias}</p>
-              <p>Both choose Cooperate or Defect each turn. Your choices stay hidden until the instructor advances. You keep the same partner for all five turns.</p>
+              <p>Choose privately on each of five turns. Your partner stays the same throughout.</p>
               <p className="text-sm text-slate-300">{game.payoffs}</p>
               {myRepeatedPath?.round === round && <div className="overflow-x-auto"><table className="w-full text-sm text-left"><caption className="text-left font-semibold mb-1">Completed turns</caption><thead><tr><th>Turn</th><th>You</th><th>Opponent</th><th>Points</th></tr></thead><tbody>{Object.entries(myRepeatedPath.turns).map(([turn, item]) => <tr key={turn}><td>{turn}</td><td>{item.own}</td><td>{item.other}{item.bot ? ' (bot filled a choice)' : ''}</td><td>{item.ownPoints} / {item.otherPoints}</td></tr>)}</tbody></table></div>}
               {myRepeatedPath?.round === round && <p>Your total so far: {Object.values(myRepeatedPath.turns).reduce((sum, item) => sum + item.ownPoints, 0)} points</p>}
               {repeatedTurn > 5 ? <p role="status">All five turns are complete. Waiting for the instructor to end the round.</p>
-                : myRepeatedMove ? <p role="status">Your {myRepeatedMove.choice} choice is locked for turn {repeatedTurn}. Waiting for the instructor to advance.</p>
-                : <div className="space-y-3"><p className="font-semibold">Turn {repeatedTurn} of 5: choose secretly</p><div className="flex gap-3">
-                  {(['Cooperate', 'Defect'] as const).map(move => <button key={move} disabled={busy} onClick={() => run(() => set(ref(db, `${ROOT}/repeatedDecisions/${user.uid}/t${repeatedTurn}`), { round, choice: move }))} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">{move}</button>)}
+                : myRepeatedMove ? <p role="status">Turn {repeatedTurn} saved · {myRepeatedMove.choice}. Waiting for the instructor to advance.</p>
+                : <div className="space-y-3"><p className="font-semibold">Your move · Turn {repeatedTurn} of 5</p><div className="flex gap-3">
+                  {(['Cooperate', 'Defect'] as const).map(move => <button key={move} disabled={busy} onClick={() => submitChoice(() => set(ref(db, `${ROOT}/repeatedDecisions/${user.uid}/t${repeatedTurn}`), { round, choice: move }))} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">{move}</button>)}
                 </div></div>}
             </div>
           ) : centipede ? (
             <div className="space-y-3">
-              <p className="font-bold">Round {round}: Centipede with {currentAssignment.opponentAlias}</p>
-              <p>Your role: {roleLabel}. Players alternate Take or Pass. Taking ends the chain; passing gives the other player the next turn.</p>
+              <p>Each Pass earns both players 1 point and hands over the turn. Take ends the project and earns the taker 2 extra points.</p>
               <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_160px]">
               <CentipedeTree currentNode={centipedeTurn ? centipedeNode : undefined} moves={myCentipedePath?.round === round ? myCentipedePath.moves : {}} exitNode={myCentipedePath?.round === round ? myCentipedePath.exitNode : undefined} />
               <div className="space-y-2">
               {myCentipedeFinished ? <p role="status">The chain ended at node {myCentipedePath?.exitNode}. Scores will appear when the instructor ends the round.</p>
                 : !centipedeTurn ? <p role="status">All chains have ended. Waiting for the instructor to end the round.</p>
-                : currentAssignment.role !== centipedeActorRole ? <p role="status">Node {centipedeNode}: waiting for {currentAssignment.opponentAlias} to move.</p>
-                : myCentipedeMove ? <p role="status">Your {myCentipedeMove.choice} at node {centipedeNode} is locked. Waiting for the instructor to advance.</p>
-                : <div className="space-y-3"><p className="font-semibold">Node {centipedeNode}: your turn</p>
+                : currentAssignment.role !== centipedeActorRole ? <p role="status">Turn {centipedeNode} · Waiting for {currentAssignment.opponentAlias} to move.</p>
+                : myCentipedeMove ? <p role="status">Turn {centipedeNode} saved · {myCentipedeMove.choice}. Waiting for the instructor to advance.</p>
+                : <div className="space-y-3"><p className="font-semibold">Your move · Turn {centipedeNode} of 6</p>
                   <div className="flex gap-3">
-                    {(['Take', 'Pass'] as const).map(move => <button key={move} disabled={busy} onClick={() => run(() => set(ref(db, `${ROOT}/centipedeDecisions/${user.uid}/n${centipedeNode}`), { round, choice: move }))} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">{move}</button>)}
+                    {(['Take', 'Pass'] as const).map(move => <button key={move} disabled={busy} onClick={() => submitChoice(() => set(ref(db, `${ROOT}/centipedeDecisions/${user.uid}/n${centipedeNode}`), { round, choice: move }))} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">{move}</button>)}
                   </div>
                 </div>}
               </div>
               </div>
             </div>
           ) : staged && !isMyStep ? (
-            <p>{currentSubmission ? `Your ${currentSubmission.choice} is locked. Waiting for the second step to finish.` : isResponder ? entry ? deterrence ? 'Waiting for the Incumbent to choose Commit or Stay Flexible.' : 'Waiting for the First Mover to choose Launch or Wait.' : trust ? 'Waiting for the investor to choose an amount.' : signaling ? 'Waiting for the seller to choose a signal.' : 'Waiting for the proposer to make an offer.' : 'Your turn has passed. Waiting for the other student.'}</p>
+            <p role="status">{currentSubmission ? `Choice saved · ${currentSubmission.choice}. Waiting for the response.`
+              : isResponder ? `Waiting for ${currentAssignment.opponentAlias} to ${entry ? 'make the first move' : trust ? 'invest' : signaling ? 'choose a signal' : 'make an offer'}. Your turn will open here.`
+              : 'Your turn has passed. Waiting for the response.'}</p>
           ) : staged && isResponder && (!visibleOffer || visibleOffer.round !== round) ? (
             <p>Loading {entry ? 'the first move' : trust ? 'your investment' : signaling ? 'the seller signal' : 'your offer'}…</p>
           ) : currentSubmission ? (
-            <p>Your {currentSubmission.choice} choice is locked for round {round}{classwide ? ' in the classwide contest' : publicGoods ? ' in your group' : ` against ${currentAssignment.opponentAlias}`}. Waiting for the instructor to reveal results.</p>
+            <div role="status" className="rounded-xl border border-emerald-400/30 bg-slate-950 p-4">
+              <p className="font-semibold text-emerald-300">Choice saved · {currentSubmission.choice}</p>
+              <p className="mt-1 text-sm text-slate-300">Your choice is locked for round {round}. Stay here for the instructor’s next step.</p>
+            </div>
           ) : (
             <div className="space-y-3">
-              <p className="font-bold">Round {round}{config.totalRounds ? ` of ${config.totalRounds}` : ''}: {classwide ? 'classwide Beauty Contest' : publicGoods ? 'your group of four' : `you play ${currentAssignment.opponentAlias}`}</p>
-              {publicGoods && <p className="text-sm text-blue-200">{(currentAssignment.groupSize || 1) - 1} classmates and {PUBLIC_GOODS_GROUP_SIZE - (currentAssignment.groupSize || 1)} random bots share your pool. A bot fills any seat whose student does not contribute.</p>}
-              {roleLabel && <p className="text-sm text-blue-200">Your role: {roleLabel}</p>}
+              <h2 className="text-lg font-bold">Your move</h2>
               {signaling && !isResponder && <p className="rounded-lg bg-blue-950 p-3">Your private product quality: <strong>{currentAssignment.quality || 'High'}</strong>. The buyer sees only your signal.</p>}
               {lemons && isResponder && <p className="rounded-lg bg-blue-950 p-3">Your private car quality: <strong>{currentAssignment.quality}</strong>. Your value is ${currentAssignment.quality === 'High' ? 7000 : 3000}; the buyer does not know it.</p>}
               {(game.id === 7 || game.id === 8) && <p className="rounded-lg bg-blue-950 p-3">Your private artwork value this round: <strong>{currentAssignment.valuation} points</strong>. Bid any whole amount from 0 to 12.</p>}
               {game.id === 24 && <p className="rounded-lg bg-blue-950 p-3">Your private seismic survey signal: <strong>${currentAssignment.valuation}</strong>. The true lease value is revealed after bidding.</p>}
-              {centipede && <p className="rounded-lg bg-blue-950 p-3 text-sm">Choose your complete plan before seeing your partner's plan. You will Pass until the Take node you select; Pass All means you never take. The first Take ends the chain.</p>}
               {ultimatum && isResponder && visibleOffer && <p className="rounded-lg bg-blue-950 p-3">{visibleOffer.fromBot ? 'Random bot' : currentAssignment.opponentAlias} offered you {visibleOffer.choice.slice(6)} of 10 points. Accept to take those points, or reject so both get 0.</p>}
               {entry && isResponder && visibleOffer && <p className="rounded-lg bg-blue-950 p-3">{visibleOffer.fromBot ? 'Random bot' : currentAssignment.opponentAlias} chose {visibleOffer.choice}. Now decide whether to Enter or Stay Out.</p>}
               {signaling && isResponder && visibleOffer && <p className="rounded-lg bg-blue-950 p-3">{visibleOffer.fromBot ? 'Random bot' : currentAssignment.opponentAlias} chose {visibleOffer.choice}. Product quality is hidden. Decide whether to trust.</p>}
@@ -755,9 +871,9 @@ export function FirebaseLiveClass() {
                 <p className="text-sm text-slate-300">If accepted, you keep {10 - (offerAmount(choice) ?? 5)} points.</p>
               </div> : <fieldset className="flex flex-wrap gap-5">
                 <legend className="sr-only">Your class choice</legend>
-                {(entry ? isResponder ? ['Enter', 'Stay Out'] as const : deterrence ? ['Commit', 'Stay Flexible'] as const : ['Launch', 'Wait'] as const : signaling ? isResponder ? ['Trust', 'Do Not Trust'] as const : ['Signal', 'No Signal'] as const : centipede ? isResponder ? CENTIPEDE_SECOND : CENTIPEDE_FIRST : ultimatum || lemons ? ['Accept', 'Reject'] as const : game.options).map(option => <label key={option} className="flex gap-2 items-center"><input type="radio" name="live-choice" checked={choice === option} onChange={() => setChoice(option)} />{option}</label>)}
+                {(entry ? isResponder ? ['Enter', 'Stay Out'] as const : deterrence ? ['Commit', 'Stay Flexible'] as const : ['Launch', 'Wait'] as const : signaling ? isResponder ? ['Trust', 'Do Not Trust'] as const : ['Signal', 'No Signal'] as const : centipede ? isResponder ? CENTIPEDE_SECOND : CENTIPEDE_FIRST : ultimatum || lemons ? ['Accept', 'Reject'] as const : game.options).map(option => <label key={option} className={`flex gap-3 items-center min-h-11 px-3 py-2 rounded-xl border cursor-pointer ${choice === option ? 'bg-blue-500/15 border-blue-400' : 'border-white/10 bg-slate-950'}`}><input type="radio" className="w-4 h-4 accent-blue-500" name="live-choice" checked={choice === option} onChange={() => setChoice(option)} />{option}</label>)}
               </fieldset>}
-              <button disabled={busy} onClick={() => run(() => set(ref(db, `${ROOT}/choices/${user.uid}`), { choice: entry ? isResponder ? choice === 'Stay Out' ? 'Stay Out' : 'Enter' : deterrence ? choice === 'Stay Flexible' ? 'Stay Flexible' : 'Commit' : choice === 'Wait' ? 'Wait' : 'Launch' : trust ? isResponder ? choice.startsWith('Return ') ? choice : 'Return 0' : choice.startsWith('Invest ') ? choice : 'Invest 5' : ultimatum ? isResponder ? choice === 'Reject' ? 'Reject' : 'Accept' : choice.startsWith('Offer ') ? choice : 'Offer 5' : choice, round }))} className="rounded-lg bg-blue-600 px-4 py-3 font-bold disabled:opacity-50">Lock {publicGoods ? 'contribution' : entry ? 'decision' : trust ? isResponder ? 'return' : 'investment' : ultimatum ? isResponder ? 'response' : 'offer' : 'choice'}</button>
+              <button disabled={busy} onClick={() => submitChoice(() => set(ref(db, `${ROOT}/choices/${user.uid}`), { choice: entry ? isResponder ? choice === 'Stay Out' ? 'Stay Out' : 'Enter' : deterrence ? choice === 'Stay Flexible' ? 'Stay Flexible' : 'Commit' : choice === 'Wait' ? 'Wait' : 'Launch' : trust ? isResponder ? choice.startsWith('Return ') ? choice : 'Return 0' : choice.startsWith('Invest ') ? choice : 'Invest 5' : ultimatum ? isResponder ? choice === 'Reject' ? 'Reject' : 'Accept' : choice.startsWith('Offer ') ? choice : 'Offer 5' : choice, round }))} className="w-full sm:w-auto min-h-12 rounded-xl bg-blue-600 hover:bg-blue-500 px-4 py-3 font-bold disabled:opacity-50">Lock {publicGoods ? 'contribution' : entry ? 'decision' : trust ? isResponder ? 'return' : 'investment' : ultimatum ? isResponder ? 'response' : 'offer' : 'choice'}</button>
             </div>
           )}
         </div>
@@ -770,7 +886,9 @@ export function FirebaseLiveClass() {
           )}</div>
         </details>}
       {!instructor && <details className="rounded-2xl border border-white/[0.08] bg-[#111827] p-5 sm:p-6">
-        <summary className="cursor-pointer text-base font-bold text-slate-100">Practice with a random bot <span className="ml-2 text-xs font-mono font-normal text-slate-400">Private · does not count toward class</span></summary>
+        <summary className="cursor-pointer font-semibold text-slate-100">
+          Practice with a random bot <span className="mt-1 block sm:inline sm:ml-2 text-sm font-normal text-slate-400">Private practice · No class points</span>
+        </summary>
         <div className="mt-5 space-y-5">
         <div className="space-y-3">
         <h3 className="text-xs font-mono font-semibold uppercase tracking-wider text-sky-400">1 · Choose a game</h3>

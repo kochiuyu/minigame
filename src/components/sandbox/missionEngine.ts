@@ -21,449 +21,403 @@ export interface GameMission {
 export const GAME_MISSIONS: Record<number, GameMission> = {
   1: {
     gameId: 1,
-    guidingQuestion: "Can legal penalties or bonuses make mutual cooperation the rational choice?",
-    challengeGoal: "Eliminate defection as a dominant strategy so both players rationally cooperate.",
+    guidingQuestion: "When is it safe for both players to cooperate?",
+    challengeGoal: "Raise the reward for cooperation until neither player gains by defecting alone.",
     targetMetricName: "Equilibrium Stability"
   },
   2: {
     gameId: 2,
-    guidingQuestion: "Can a first mover credibly deter rival entry without unprofitable price wars?",
-    challengeGoal: "Set market costs or commitments so rival entry yields negative payoff, protecting monopoly.",
+    guidingQuestion: "When will a rival enter this market?",
+    challengeGoal: "Compare Launch and Wait. Raise the entry cost and watch the rival’s response.",
     targetMetricName: "First-Mover Monopoly Capture"
   },
   3: {
     gameId: 3,
-    guidingQuestion: "Can price-matching guarantees stop destructive price-slashing price wars?",
-    challengeGoal: "Enable price-matching policy so neither store has an incentive to undercut the other.",
+    guidingQuestion: "Can price matching remove the incentive to cut prices?",
+    challengeGoal: "Switch matching on and off. Compare the profit from a price cut with keeping the high price.",
     targetMetricName: "Price War Neutralization"
   },
   4: {
     gameId: 4,
-    guidingQuestion: "Can retail stores avoid price clashes without formal illegal collusion?",
-    challengeGoal: "Balance promotional schedules so stores coordinate on separate shopping days.",
+    guidingQuestion: "Which day brings the most shoppers?",
+    challengeGoal: "Change Friday’s share of traffic and compare it with Monday and Wednesday.",
     targetMetricName: "Schedule Coordination"
   },
   5: {
     gameId: 5,
-    guidingQuestion: "Does sinking capital into idle capacity credibly scare off new entrants?",
-    challengeGoal: "Invest sufficient capacity so rival anticipates aggressive post-entry pricing and stays out.",
+    guidingQuestion: "Is it worth building extra capacity to keep a rival out?",
+    challengeGoal: "Turn the investment on and off, then increase its cost and compare your payoffs.",
     targetMetricName: "Credible Entry Deterrence"
   },
   6: {
     gameId: 6,
-    guidingQuestion: "How patient must partners be for the shadow of the future to sustain cooperation?",
-    challengeGoal: "Raise discount factor delta above the threshold where future punishment outweighs cheating temptation.",
+    guidingQuestion: "How likely must another round be to make cooperation worthwhile?",
+    challengeGoal: "Move the chance of continuing through 50%. Compare cooperating with defecting once.",
     targetMetricName: "Repeat Cooperation Stability"
   },
   7: {
     gameId: 7,
-    guidingQuestion: "Why is truthful bidding a dominant strategy regardless of rival behavior?",
-    challengeGoal: "Verify that bidding exactly your valuation never forfeits surplus or causes overpayment.",
-    targetMetricName: "Truthful Dominance"
+    guidingQuestion: "When could a different bid cost you money in a second-price auction?",
+    challengeGoal: "Set your bid to your value, then move the rival’s bid above and below it.",
+    targetMetricName: "Truthful bidding"
   },
   8: {
     gameId: 8,
-    guidingQuestion: "How much bid shading maximizes expected surplus against uncertain rivals?",
-    challengeGoal: "Calculate the optimal bid discount below true valuation that balances winning odds with profit margin.",
-    targetMetricName: "Optimal Bid Shading"
+    guidingQuestion: "How much can you earn against this rival in a first-price auction?",
+    challengeGoal: "Hold the rival’s bid fixed. Try matching it, then bidding $0.50 more.",
+    targetMetricName: "Profit at this rival bid"
   },
   9: {
     gameId: 9,
-    guidingQuestion: "How do outside threat options and bargaining power shift the final split?",
-    challengeGoal: "Alter threat points and bargaining power to capture more than 50% of the surplus.",
+    guidingQuestion: "Who gets more of the pie?",
+    challengeGoal: "Give one player a better outside option, then change their bargaining power.",
     targetMetricName: "Generalized Nash Surplus"
   },
   10: {
     gameId: 10,
-    guidingQuestion: "Can education credential costs separate high-productivity talent from low?",
-    challengeGoal: "Set credential costs such that only high-type workers find education profitable (separating equilibrium).",
+    guidingQuestion: "When does a credential help employers tell applicants apart?",
+    challengeGoal: "Compare the wage increase with the cost of studying for each type of worker.",
     targetMetricName: "Separating Equilibrium"
   },
   11: {
     gameId: 11,
-    guidingQuestion: "Can a group reach rational expectations through iterated steps of strategic thinking?",
-    challengeGoal: "Iterate average guesses downward to zero through higher-level recursive reasoning.",
+    guidingQuestion: "Where is the target if the group changes its guesses?",
+    challengeGoal: "Change the group average. Aim for two thirds of it and check your distance.",
     targetMetricName: "Level-k Convergence"
   },
   12: {
     gameId: 12,
-    guidingQuestion: "What tax or collective multiplier prevents free-riders from destroying public goods?",
-    challengeGoal: "Adjust public return multiplier or enforcement so full contribution becomes individual best response.",
+    guidingQuestion: "When does contributing help your own score?",
+    challengeGoal: "Hold the other contribution fixed. Add one token with the multiplier below, at and above 2.",
     targetMetricName: "Public Welfare Optimization"
   },
   13: {
     gameId: 13,
-    guidingQuestion: "What assurance makes the risky cooperative stag hunt safer than hunting hare?",
-    challengeGoal: "Reduce risk dominance threshold so players coordinate on the high-payoff Stag equilibrium.",
+    guidingQuestion: "How much trust makes hunting stag worthwhile?",
+    challengeGoal: "Raise the chance your partner hunts stag until it pays at least as much as hare.",
     targetMetricName: "Payoff Dominance Coordination"
   },
   14: {
     gameId: 14,
-    guidingQuestion: "Does product differentiation or capacity limits relieve cutthroat Bertrand pricing?",
-    challengeGoal: "Maintain prices above marginal cost without triggering complete demand loss to the rival.",
+    guidingQuestion: "What happens if you price just below your rival?",
+    challengeGoal: "Start with equal prices. Lower one price and compare profits against the cost per unit.",
     targetMetricName: "Operating Margin Protection"
   },
   15: {
     gameId: 15,
-    guidingQuestion: "When does escalating to Hawk become more dangerous than submitting to Dove?",
-    challengeGoal: "Make injury cost exceed resource prize so mutual brinkmanship aggression is deterred.",
+    guidingQuestion: "How does the cost of a fight change the choice between Hawk and Dove?",
+    challengeGoal: "Raise the injury cost above the value of the prize. Watch the chance of a collision.",
     targetMetricName: "Anti-Brinkmanship Stability"
   },
   16: {
     gameId: 16,
-    guidingQuestion: "What minimum proposal survives fairness-sensitive emotional rejection?",
-    challengeGoal: "Propose an offer that exceeds the responder's minimum acceptable offer (MAO) to prevent total loss.",
+    guidingQuestion: "What is the smallest offer the responder will accept?",
+    challengeGoal: "Try offering exactly their minimum, then $0.50 less. Compare both payoffs.",
     targetMetricName: "Fairness Acceptance"
   },
   17: {
     gameId: 17,
-    guidingQuestion: "Why must unpredictable mixed randomization be used in zero-sum conflict?",
-    challengeGoal: "Find the mixed strategy probability that leaves the rival unable to exploit your moves.",
+    guidingQuestion: "Whose strategy changes when a match pays more?",
+    challengeGoal: "Increase the reward for matching heads. Compare both players’ chances of choosing heads.",
     targetMetricName: "Minimax Exploitation Defense"
   },
   18: {
     gameId: 18,
-    guidingQuestion: "How can asymmetric partners coordinate when they prefer different venues?",
-    challengeGoal: "Establish communication or focal points so both players meet at the same event.",
+    guidingQuestion: "How often do two people with different preferences meet?",
+    challengeGoal: "Vary the two rewards and compare the chances of meeting and missing each other.",
     targetMetricName: "Coordination Success"
   },
   19: {
     gameId: 19,
-    guidingQuestion: "What return rate makes sending money to an anonymous trustee rational?",
-    challengeGoal: "Increase trustee return percentage so sending the full endowment maximizes investor net return.",
+    guidingQuestion: "How much must your partner return to make trust pay?",
+    challengeGoal: "Send some money. Adjust the return rate until you recover what you sent.",
     targetMetricName: "Trust Gain Realization"
   },
   20: {
     gameId: 20,
-    guidingQuestion: "Why does backward induction predict early exit while human players pass money forward?",
-    challengeGoal: "Observe how trust and reciprocity grow the shared pot exponentially despite game-theoretic unraveling.",
+    guidingQuestion: "When does passing pay off?",
+    challengeGoal: "Each Pass gives both players 1 point. Take ends the project with 2 extra points for the taker. Compare your plans below.",
     targetMetricName: "Reciprocal Welfare Multiplication"
   },
   21: {
     gameId: 21,
-    guidingQuestion: "What output quantity balances market revenue against price collapse?",
-    challengeGoal: "Produce the exact Cournot-Nash quantity where neither firm has an incentive to flood the market.",
+    guidingQuestion: "What is your most profitable output for a given rival output?",
+    challengeGoal: "Move the rival’s quantity. Compare your best response with the quantity where both firms are best responding.",
     targetMetricName: "Cournot Oligopoly Balance"
   },
   22: {
     gameId: 22,
-    guidingQuestion: "Why do competing vendors cluster in the center instead of dispersing evenly?",
-    challengeGoal: "Verify the Principle of Minimum Differentiation where both vendors locate at 50% on the beach.",
+    guidingQuestion: "Why do vendors move toward the middle of the beach?",
+    challengeGoal: "Put both carts at 25 km. Move one toward the middle, then try starting both at 50 km.",
     targetMetricName: "Median Location Equilibrium"
   },
   23: {
     gameId: 23,
-    guidingQuestion: "How does troop concentration beat an evenly distributed defender across 3 battlefields?",
-    challengeGoal: "Concentrate forces on two fronts (e.g. 50/50/0) to win a 2-1 majority against balanced 34/33/33.",
+    guidingQuestion: "How can you beat a rival who splits 100 troops between two fronts?",
+    challengeGoal: "Change fronts A and B. The rest go to C. Try to win two fronts against 50, 50 and 0.",
     targetMetricName: "Blotto Front Concentration"
   },
   24: {
     gameId: 24,
-    guidingQuestion: "How severely must you discount bids to avoid the devastating Winner's Curse?",
-    challengeGoal: "Bid below your private signal estimate to account for winning only when rival estimates were lower.",
-    targetMetricName: "Winner's Curse Avoidance"
+    guidingQuestion: "Can you win the lease and still lose money?",
+    challengeGoal: "Compare the survey signal with the true value, then vary your bid.",
+    targetMetricName: "Net profit"
   },
   25: {
     gameId: 25,
-    guidingQuestion: "At what point does escalation trap rational bidders into paying $2 for $1?",
-    challengeGoal: "Stop bidding before sunk costs exceed the prize value to avoid irrational escalation of commitment.",
+    guidingQuestion: "Can winning a dollar leave you worse off?",
+    challengeGoal: "Try matching the rival’s bid, then going above $1. Both players pay their bids.",
     targetMetricName: "Escalation Trap Prevention"
   },
   26: {
     gameId: 26,
-    guidingQuestion: "Why does backward induction collapse human cooperation at $100 down to $2?",
-    challengeGoal: "Identify the minimal penalty reward R that prevents players from undercutting each other.",
+    guidingQuestion: "When does claiming less earn you more?",
+    challengeGoal: "Start with equal claims. Lower yours by $1, then vary the bonus and penalty.",
     targetMetricName: "Undercutting Neutralization"
   },
   27: {
     gameId: 27,
-    guidingQuestion: "What fishing quota prevents renewable ocean fish stocks from collapsing to zero?",
-    challengeGoal: "Limit fleet effort so total extraction remains strictly below the stock's maximum sustainable yield.",
+    guidingQuestion: "What happens to your catch when both fleets expand?",
+    challengeGoal: "Compare the remaining stock and each fleet’s profit with six boats in total, then add one.",
     targetMetricName: "Sustainable Yield Equilibrium"
   },
   28: {
     gameId: 28,
-    guidingQuestion: "Can buyer pricing or warranties prevent high-quality cars from exiting the market?",
-    challengeGoal: "Set price high enough that high-quality peaches remain on the market without buyer insolvency.",
+    guidingQuestion: "Does paying more for a used car help the buyer?",
+    challengeGoal: "Raise the offer. Compare the share of sellers willing to sell with the buyer’s average profit.",
     targetMetricName: "Adverse Selection Prevention"
   },
   999: {
     gameId: 999,
-    guidingQuestion: "Can adjusting payoff payoffs transform a destructive trap into a win-win equilibrium?",
-    challengeGoal: "Shift payoffs so a win-win cooperative cell becomes a stable Nash Equilibrium.",
+    guidingQuestion: "When would neither player want to change their move?",
+    challengeGoal: "Edit a payoff, then check where both players are making their best response.",
     targetMetricName: "Nash Equilibrium Alignment"
   }
 };
+
+export type BidOutcome = 'Won' | 'Tied' | 'Outbid';
+
+// A two-bidder illustration with a fixed rival. Ties use each bidder's expected
+// payoff under an equal chance of winning. The sale price is the winner's price.
+export function auctionPreview(value: number, bid: number, rival: number, secondPrice: boolean) {
+  const outcome: BidOutcome = bid === rival ? 'Tied' : bid > rival ? 'Won' : 'Outbid';
+  const price = secondPrice ? Math.min(bid, rival) : Math.max(bid, rival);
+  const fraction = outcome === 'Won' ? 1 : outcome === 'Tied' ? 0.5 : 0;
+  const profit = fraction ? (value - price) * fraction : 0;
+  return { outcome, price, profit };
+}
+
+export function profitText(profit: number): string {
+  return `${profit < 0 ? '−' : profit > 0 ? '+' : ''}$${Math.abs(profit).toFixed(2)}`;
+}
+
+export function auctionBids(value: number, rival: number, secondPrice: boolean, cap = 12) {
+  return Array.from({ length: Math.floor(cap * 2) + 1 }, (_, i) => {
+    const bid = i / 2;
+    return { bid, ...auctionPreview(value, bid, rival, secondPrice) };
+  });
+}
+
+function privateAuctionVerdict(value: number, bid: number, rival: number, secondPrice: boolean): MissionVerdict {
+  const { profit, outcome } = auctionPreview(value, bid, rival, secondPrice);
+  if (secondPrice) {
+    const truthful = auctionPreview(value, value, rival, true).profit;
+    if (bid === value) return {
+      isSolved: true,
+      statusText: 'Truthful bid',
+      verdictHeadline: 'Bidding your value is weakly dominant',
+      explanation: 'For every rival bid, bidding your value earns at least as much as any other bid. Other bids can earn the same amount.',
+    };
+    const overbid = bid > value;
+    const same = profit === truthful;
+    return {
+      isSolved: false,
+      statusText: overbid ? 'Above your value' : 'Below your value',
+      verdictHeadline: same ? 'Same profit for this rival bid' : `Bidding your value would earn $${(truthful - profit).toFixed(2)} more`,
+      explanation: `At a rival bid of $${rival.toFixed(2)}, your profit is ${profitText(profit)}. Bidding your value earns ${profitText(truthful)}. ` +
+        (overbid ? 'A rival bid between your value and your bid can make you overpay.'
+          : 'A rival bid between your bid and your value can cost you a profitable win.'),
+    };
+  }
+
+  const bids = auctionBids(value, rival, false);
+  const best = bids.reduce((a, b) => b.profit > a.profit ? b : a);
+  const highest = profit === best.profit;
+  return {
+    isSolved: highest,
+    statusText: outcome === 'Tied' ? 'Split chance' : outcome,
+    verdictHeadline: highest ? 'Best profit against this rival bid' : 'Another bid earns more against this rival',
+    explanation: `Your ${outcome === 'Tied' ? 'expected ' : ''}profit is ${profitText(profit)}. ` +
+      (highest ? 'Change the rival’s bid to see whether your bid still works.'
+        : `A bid of $${best.bid.toFixed(2)} earns ${profitText(best.profit)} with this rival fixed.`) +
+      ' In a sealed auction, you choose without knowing the rival’s bid.',
+  };
+}
+
+// These are two-player classroom illustrations. The controls and the feedback
+// use the same arithmetic, including indifference at the boundary.
+export function cuttingProfit(lowMargin: number, matching: boolean) {
+  return matching ? lowMargin : lowMargin * 2.5;
+}
+
+export function publicPool(own: number, peer: number, multiplier: number) {
+  const total = own + peer;
+  const privateReturn = multiplier / 2;
+  const sharedReturn = total * privateReturn;
+  return {
+    total, privateReturn, sharedReturn,
+    myPayoff: 20 - own + sharedReturn,
+    peerPayoff: 20 - peer + sharedReturn,
+  };
+}
+
+export function ultimatumSplit(offer: number, minimum: number) {
+  const willAccept = offer >= minimum;
+  return { willAccept, proposer: willAccept ? 10 - offer : 0, responder: willAccept ? offer : 0 };
+}
+
+export function beachShares(first: number, second: number) {
+  const midpoint = (first + second) / 2;
+  const p1Share = first === second ? 50 : first < second ? midpoint : 100 - midpoint;
+  return { midpoint, p1Share, p2Share: 100 - p1Share };
+}
+
+export function carMarket(price: number) {
+  // Uniform seller values from $2,000 to $8,000. At the lower endpoint
+  // only a zero share of sellers accepts, so no conditional average exists.
+  const ceiling = Math.min(price, 8000);
+  const sellerShare = Math.max(0, (ceiling - 2000) / 6000);
+  const avgQuality = sellerShare ? (2000 + ceiling) / 2 : null;
+  const buyerValue = avgQuality === null ? null : 1.2 * avgQuality;
+  return { sellerShare, avgQuality, buyerValue, buyerProfit: buyerValue === null ? 0 : buyerValue - price };
+}
+
+export function fisheryStock(boats: number, capacity = 100) {
+  return Math.max(0, capacity - 6 * boats);
+}
 
 // Evaluates whether a given game's state resolves the core dilemma
 export function evaluateGameVerdict(gameId: number, params: Record<string, any>): MissionVerdict {
   switch (gameId) {
     case 1: {
-      // Prisoner's Dilemma
       const { temptation = 3, reward = 2, punishment = 1, sucker = 0 } = params;
-      const isCoopStable = reward >= temptation && sucker >= punishment;
-      const defectionStrictlyDominates = temptation > reward && punishment > sucker;
-
-      if (isCoopStable) {
-        return {
-          isSolved: true,
-          statusText: "DILEMMA SOLVED",
-          verdictHeadline: "Mutual Cooperation is Now the Stable Equilibrium",
-          explanation: "Because the penalty for cheating exceeds the gain (Reward >= Temptation), neither player has a reason to betray the other.",
-          welfareChangeText: "+100% Social Surplus Gained",
-          isParetoOptimal: true
-        };
-      } else if (defectionStrictlyDominates) {
-        return {
-          isSolved: false,
-          statusText: "STRATEGIC TRAP ACTIVE",
-          verdictHeadline: "Defection Strictly Dominates Cooperation",
-          explanation: "Each player earns more by defecting regardless of what the partner chooses (T > R and P > S). Both end up at low payoff.",
-          welfareChangeText: "Social Loss: Mutual Betrayal"
-        };
-      } else {
-        return {
-          isSolved: reward > punishment,
-          statusText: reward > punishment ? "DILEMMA MITIGATED" : "STRATEGIC TRAP ACTIVE",
-          verdictHeadline: reward > punishment ? "Cooperation is Conditionally Viable" : "Coordination Broken",
-          explanation: "Payoffs no longer form a strict Prisoner's Dilemma; outcomes now depend on mutual trust and expectations."
-        };
-      }
+      const stable = reward >= temptation;
+      const dominant = temptation > reward && punishment > sucker;
+      return {
+        isSolved: stable,
+        statusText: stable ? "Stable" : "Incentive to defect",
+        verdictHeadline: stable ? "Mutual cooperation is a Nash equilibrium"
+          : dominant ? "Defecting pays more against either move" : "A cooperator can gain by switching",
+        explanation: `If the other player cooperates, you get ${reward} for cooperating and ${temptation} for defecting. ` +
+          `If they defect, the two scores are ${sucker} and ${punishment}.`,
+      };
     }
-
     case 2: {
-      // Sequential Entry
-      const { duopolyVal = 2, costToEnter = 1 } = params;
-      const rivalEnters = duopolyVal - costToEnter > 0;
-      if (!rivalEnters) {
-        return {
-          isSolved: true,
-          statusText: "DILEMMA SOLVED",
-          verdictHeadline: "First-Mover Captures Sustainable Monopoly",
-          explanation: "Entry costs exceed rival duopoly profits, making rival entry irrational. First-mover enjoys unshared market.",
-          welfareChangeText: "Monopoly Maintained"
-        };
-      }
+      const { duopolyVal = 2, costToEnter = 1, marketVal = 5, firstMove = 'Launch' } = params;
+      const profit = (firstMove === 'Launch' ? duopolyVal : marketVal) - costToEnter;
       return {
-        isSolved: false,
-        statusText: "STRATEGIC TRAP ACTIVE",
-        verdictHeadline: "Rival Entry Erodes First-Mover Advantage",
-        explanation: "Because duopoly profits exceed entry costs, the rival will enter. Market splits into duopoly.",
-        welfareChangeText: "Profits Split into Duopoly"
+        isSolved: profit <= 0,
+        statusText: firstMove === 'Launch' ? 'If you launch' : 'If you wait',
+        verdictHeadline: profit > 0 ? 'The rival enters' : 'The rival stays out',
+        explanation: `Entering would earn the rival ${profit} points after costs. Staying out earns 0.` +
+          (profit === 0 ? ' In this model the rival stays out on a tie.' : ''),
       };
     }
-
     case 3: {
-      // Price Matching
-      const { hasPriceMatchPolicy = false } = params;
-      if (hasPriceMatchPolicy) {
-        return {
-          isSolved: true,
-          statusText: "DILEMMA SOLVED",
-          verdictHeadline: "Price War Neutralized via Matching Guarantee",
-          explanation: "Committing to match rival prices removes their incentive to undercut. Both stores maintain high margins.",
-          welfareChangeText: "+100% Margin Retention"
-        };
-      }
+      const { hasPriceMatchPolicy = false, lowMargin = 1, highMargin = 2 } = params;
+      const cut = cuttingProfit(lowMargin, hasPriceMatchPolicy);
       return {
-        isSolved: false,
-        statusText: "STRATEGIC TRAP ACTIVE",
-        verdictHeadline: "Bertrand Trap: Undercutting Triggers Margin Collapse",
-        explanation: "Without price-matching, cutting prices by $1 steals all demand, forcing both stores down to marginal cost.",
-        welfareChangeText: "Margins Slapped to Zero"
+        isSolved: cut <= highMargin,
+        statusText: hasPriceMatchPolicy ? "Matching on" : "Matching off",
+        verdictHeadline: cut > highMargin ? "A price cut pays more" :
+          cut === highMargin ? "Both moves pay the same" : "A price cut pays less",
+        explanation: `If your rival starts high, keeping the high price earns ${highMargin} points. Cutting earns ${cut}.`,
       };
     }
-
     case 6: {
-      // Repeated PD discount factor
-      const { delta = 0.75, temptation = 3, reward = 2, punishment = 1 } = params;
-      const criticalDelta = (temptation - reward) / (temptation - punishment);
-      const isCoopSustainable = delta >= criticalDelta;
-      if (isCoopSustainable) {
-        return {
-          isSolved: true,
-          statusText: "DILEMMA SOLVED",
-          verdictHeadline: "Shadow of Future Sustains Infinite Cooperation",
-          explanation: `Discount factor (${delta.toFixed(2)}) exceeds threshold (${criticalDelta.toFixed(2)}). Future retaliation deters cheating.`,
-          welfareChangeText: "Sustained Maximum Cooperation"
-        };
-      }
+      const { delta = 0.75 } = params;
+      // The repeated-game panel has its own fixed payoffs R=3, T=5, P=1.
+      const sustainable = delta >= 0.5;
       return {
-        isSolved: false,
-        statusText: "STRATEGIC TRAP ACTIVE",
-        verdictHeadline: "Impatience Triggers Cooperation Collapse",
-        explanation: `Discount factor (${delta.toFixed(2)}) is below threshold (${criticalDelta.toFixed(2)}). Immediate cheat gain outweighs future penalties.`,
-        welfareChangeText: "Cooperation Unravels"
+        isSolved: sustainable,
+        statusText: `${Math.round(delta * 100)}% chance of another round`,
+        verdictHeadline: delta === 0.5 ? 'Both plans have equal value' :
+          sustainable ? 'Ongoing cooperation pays more' : 'Defecting once pays more',
+        explanation: 'Cooperation earns 3 points each round. Defecting earns 5 now and just 1 in every later round.',
       };
     }
 
-    case 7: {
-      // Vickrey 2nd Price
-      const { myBid = 7, trueVal = 7 } = params;
-      const isTruthful = Math.abs(myBid - trueVal) < 0.01;
-      if (isTruthful) {
-        return {
-          isSolved: true,
-          statusText: "OPTIMAL BIDDING",
-          verdictHeadline: "Truthful Bidding is Strictly Dominant",
-          explanation: "In a 2nd-price auction, your bid decides if you win, but the competitor's bid decides what you pay. Truthful bid is optimal.",
-          welfareChangeText: "Maximum Expected Surplus"
-        };
-      }
-      return {
-        isSolved: false,
-        statusText: myBid > trueVal ? "RISK OF OVERPAYMENT" : "RISK OF LOST SURPLUS",
-        verdictHeadline: myBid > trueVal ? "Overbidding Risks Winner's Curse" : "Underbidding Risks Forfeiting Profitable Item",
-        explanation: "Deviating from your true valuation never improves your payoff in a 2nd-price auction.",
-        welfareChangeText: "Suboptimal Bidding Policy"
-      };
-    }
+    case 7:
+    case 8:
+      return privateAuctionVerdict(params.trueVal ?? 7, params.myBid ?? 7, params.competitorBid ?? 6, gameId === 7);
 
     case 12: {
-      // Public Goods
-      const { myContr = 5, multiplier = 1.6 } = params;
-      const mpcr = multiplier / 4;
-      if (mpcr >= 1) {
-        return {
-          isSolved: true,
-          statusText: "DILEMMA SOLVED",
-          verdictHeadline: "Cooperation is Now Individually Dominant",
-          explanation: `Marginal return per dollar (${mpcr.toFixed(2)}) >= $1. Contributing is self-rewarding even without altruism.`,
-          welfareChangeText: "Maximum Group Surplus"
-        };
-      } else if (myContr === 10) {
-        return {
-          isSolved: true,
-          statusText: "SOCIAL OPTIMUM REACHED",
-          verdictHeadline: "Full Contribution Maximizes Group Welfare",
-          explanation: "Despite free-rider temptation, full investment generates the highest possible collective surplus.",
-          welfareChangeText: "Group Welfare Maximized"
-        };
-      }
+      const { multiplier = 1.6, myContr = 5, peerAvgContr = 5 } = params;
+      const { privateReturn } = publicPool(myContr, peerAvgContr, multiplier);
       return {
-        isSolved: false,
-        statusText: "STRATEGIC TRAP ACTIVE",
-        verdictHeadline: "Free-Rider Problem Depletes Shared Fund",
-        explanation: `Each $1 contributed only returns $${mpcr.toFixed(2)} to the investor. Individual incentive is to contribute $0.`,
-        welfareChangeText: "Underfunded Public Good"
+        isSolved: privateReturn >= 1,
+        statusText: `${privateReturn.toFixed(2)} points back per token`,
+        verdictHeadline: privateReturn === 1 ? "Your own score stays the same"
+          : privateReturn > 1 ? "Giving more increases your score" : "Keeping a token pays you more",
+        explanation: 'Each token costs you 1 point. The pool multiplies it, then splits the return equally between two people.',
       };
     }
-
     case 15: {
-      // Hawk-Dove
       const { resourceVal = 6, injuryCost = 20 } = params;
-      const isCostlyWar = injuryCost > resourceVal;
-      if (isCostlyWar) {
-        return {
-          isSolved: true,
-          statusText: "BRINKMANSHIP RESTRAINED",
-          verdictHeadline: "Injury Cost Deters Constant Hawk Escalation",
-          explanation: "Because injury exceeds prize value (Cost > Value), mutual fight is disastrous (-7). Mixed strategy or Dove preferred.",
-          welfareChangeText: "Mutual Destruction Averted"
-        };
-      }
+      const fight = (resourceVal - injuryCost) / 2;
       return {
-        isSolved: false,
-        statusText: "STRATEGIC TRAP ACTIVE",
-        verdictHeadline: "Hawk Dominates: Aggression Unconstrained",
-        explanation: "Prize exceeds injury cost. Both players fight as Hawks, escalating conflict permanently.",
-        welfareChangeText: "Escalated Confrontation"
+        isSolved: fight < 0,
+        statusText: 'Against another Hawk',
+        verdictHeadline: fight === 0 ? "Either move earns zero" : fight < 0 ? 'Dove pays more' : 'Hawk pays more',
+        explanation: `Two Hawks each expect ${fight} points, half the prize minus half the injury cost. A Dove facing a Hawk earns 0.`,
       };
     }
-
     case 16: {
-      // Ultimatum Game
       const { propose = 4, mao = 3 } = params;
-      const isAccepted = propose >= mao;
-      if (isAccepted) {
-        return {
-          isSolved: true,
-          statusText: "DEAL ACCEPTED",
-          verdictHeadline: "Offer Satisfies Fairness Threshold",
-          explanation: `Your offer of $${propose} meets or exceeds the responder's minimum acceptable offer ($${mao}). Both walk away with money.`,
-          welfareChangeText: "Positive Mutual Payoffs"
-        };
-      }
+      const { willAccept, proposer, responder } = ultimatumSplit(propose, mao);
       return {
-        isSolved: false,
-        statusText: "OFFER REJECTED",
-        verdictHeadline: "Inequity Aversion Destroys Entire Pie",
-        explanation: `Offering $${propose} is below responder's threshold ($${mao}). Emotional rejection yields $0 to both players.`,
-        welfareChangeText: "100% Surplus Lost"
+        isSolved: willAccept,
+        statusText: willAccept ? "Accepted" : "Rejected",
+        verdictHeadline: willAccept ? "The offer meets the minimum" : "The offer is below the minimum",
+        explanation: `The proposer gets $${proposer.toFixed(2)} and the responder gets $${responder.toFixed(2)}. The minimum here is $${mao.toFixed(2)}.`,
       };
     }
 
     case 24: {
-      // Common-Value Oil Lease
-      const { myBid = 52, trueVal = 50, rivalBid = 48 } = params;
-      const iWon = myBid > rivalBid;
-      const profit = iWon ? trueVal - myBid : 0;
-      if (iWon && profit >= 0) {
-        return {
-          isSolved: true,
-          statusText: "PROFITABLE WIN",
-          verdictHeadline: "Disciplined Bidding Avoids Winner's Curse",
-          explanation: `You won the oil lease at $${myBid.toFixed(2)} and secured +$${profit.toFixed(2)} profit.`,
-          welfareChangeText: `+$${profit.toFixed(2)} Net Gain`
-        };
-      } else if (iWon && profit < 0) {
-        return {
-          isSolved: false,
-          statusText: "WINNER'S CURSE SUFFERED",
-          verdictHeadline: "You Won the Auction but Lost Money",
-          explanation: `You bid $${myBid.toFixed(2)} on a lease only worth $${trueVal.toFixed(2)}. Net loss of -$${Math.abs(profit).toFixed(2)}.`,
-          welfareChangeText: `-$${Math.abs(profit).toFixed(2)} Net Loss`
-        };
-      }
+      const { myBid = 52, trueVal = 50, competitorBid = 48 } = params;
+      const { outcome, profit } = auctionPreview(trueVal, myBid, competitorBid, false);
       return {
-        isSolved: true,
-        statusText: "CONSERVATIVE BID",
-        verdictHeadline: "Rival Overbid; You Escaped Loss",
-        explanation: "Rival won the lease. By maintaining bid discipline, you avoided overpaying for an uncertain tract."
+        isSolved: profit >= 0,
+        statusText: outcome,
+        verdictHeadline: outcome === 'Outbid' ? 'No purchase, no profit'
+          : profit < 0 ? 'Your bid exceeds the lease value'
+          : profit === 0 ? 'You break even' : 'Your bid leaves a profit',
+        explanation: outcome === 'Outbid'
+          ? 'The rival bid more than you. The winner pays their own bid.'
+          : `The lease is worth $${trueVal.toFixed(2)}. Your ${outcome === 'Tied' ? 'expected profit on a tie' : 'profit'} is ${profitText(profit)}.`,
       };
     }
 
     case 27: {
-      // Fishery Commons
       const { effortP1 = 4, effortP2 = 4 } = params;
-      const totalEffort = effortP1 + effortP2;
-      if (totalEffort <= 6) {
-        return {
-          isSolved: true,
-          statusText: "SUSTAINABLE HARVEST",
-          verdictHeadline: "Fishery Extraction Remains Within Carrying Capacity",
-          explanation: `Combined fleet effort (${totalEffort} boats) allows fish stocks to regenerate annually, sustaining high yield.`,
-          welfareChangeText: "Sustainable Maximum Yield"
-        };
-      }
+      const total = effortP1 + effortP2;
       return {
-        isSolved: false,
-        statusText: "TRAGEDY OF THE COMMONS",
-        verdictHeadline: "Overfishing Collapses Renewable Ocean Stock",
-        explanation: `Combined effort of ${totalEffort} boats exceeds natural regeneration rate. Fish stocks decline toward extinction.`,
-        welfareChangeText: "Depleted Common Resource"
+        isSolved: total <= 6,
+        statusText: `${total} boats`,
+        verdictHeadline: total <= 6 ? "Within the six-boat limit" : "Above the six-boat limit",
+        explanation: "Each extra boat removes 6 tons of stock in this model. A smaller stock reduces the catch per boat for both fleets.",
       };
     }
-
     case 28: {
-      // Lemons Market
       const { buyerPrice = 5000 } = params;
-      const peachMinPrice = 6000;
-      if (buyerPrice >= peachMinPrice) {
-        return {
-          isSolved: true,
-          statusText: "MARKET RESTORED",
-          verdictHeadline: "High-Quality Cars Enter the Market",
-          explanation: `Offer price ($${buyerPrice.toLocaleString()}) covers the peach seller reserve ($${peachMinPrice.toLocaleString()}). Market adverse selection avoided.`,
-          welfareChangeText: "High Quality Trade Active"
-        };
-      }
+      const { sellerShare, buyerProfit } = carMarket(buyerPrice);
       return {
-        isSolved: false,
-        statusText: "ADVERSE SELECTION ACTIVE",
-        verdictHeadline: "Gresham's Law: Lemons Drive Out Peaches",
-        explanation: `Offer price ($${buyerPrice.toLocaleString()}) is below peach seller cost. Only defective lemons will be sold.`,
-        welfareChangeText: "Market Degraded into Lemons"
+        isSolved: sellerShare > 0 && buyerProfit >= 0,
+        statusText: `${(sellerShare * 100).toFixed(1)}% of sellers`,
+        verdictHeadline: !sellerShare ? "No market at this price" : buyerProfit < 0 ? "The buyer loses money on average"
+          : buyerProfit === 0 ? "The buyer breaks even" : "The buyer makes a profit on average",
+        explanation: !sellerShare ? 'An offer above $2,000 attracts a positive share of sellers.'
+          : 'A higher offer attracts better cars, but the buyer pays that price for every car, including the cheaper ones.',
       };
     }
 

@@ -4,7 +4,6 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
-  Lock,
   Flame,
   Check,
   User,
@@ -12,7 +11,6 @@ import {
   Trophy,
   Layers,
   GalleryHorizontal,
-  X,
   ArrowRight,
   Play
 } from 'lucide-react';
@@ -22,19 +20,25 @@ import {
   getBotsForGame,
   getBotStrategySummary
 } from '../services/botEngine';
-import { TheoryDebrief, DebriefData } from './TheoryDebrief';
+import type { DebriefData } from './TheoryDebrief';
 import { AnnotateGlossaryText, formatUnit, pluralWord } from './GlossaryTerm';
 import { drawValuation } from '../utils/auctionEngine';
+import { auctionPreview } from './sandbox/missionEngine';
 import { safeStorage } from '../utils/safeStorage';
 import { getQuizForGame } from '../data/soloLabQuizzes';
 import { InteractiveMatrixVisualizer } from './InteractiveMatrixVisualizer';
 import { SequentialVisualizer } from './SequentialVisualizer';
 import { getGameStory, getGameQuickChips } from '../data/gameStories';
 import { computeWhatYouCouldHaveGot } from '../utils/counterfactualEngine';
-import { getGameTakeawaySentence } from '../data/curriculumOrder';
+import { SOLO_LESSONS } from '../data/soloLessons';
 import { centipedePayoff } from '../liveMatch';
 
+const TheoryDebrief = React.lazy(() => import('./TheoryDebrief').then(module => ({ default: module.TheoryDebrief })));
+
+
 export interface SoloLabRoundHistoryEntry extends RoundHistoryEntry {
+  // Keep numerical choices separate from labels that also contain prices or totals.
+  botNumber?: number;
   botRationale: string;
   botThought?: string;
 }
@@ -120,23 +124,17 @@ export const SOLOLAB_TIERS: SoloLabTier[] = [
   }
 ];
 
-// Signed payoff formatter that ensures negative points display as '-10 pts' instead of '+-10 pts'
-export const formatSignedPayoff = (val: number, isDollar: boolean = false): string => {
-  if (isDollar) {
-    return val >= 0 ? `+$${Number(val.toFixed(2))}` : `-$${Number(Math.abs(val).toFixed(2))}`;
-  }
-  if (val > 0) return `+${val} ${pluralWord(val, 'pt', 'pts')}`;
-  if (val < 0) return `-${Math.abs(val)} ${pluralWord(val, 'pt', 'pts')}`;
-  return `0 pts`;
+// Scores are money or points. Preserve dollars and cents, including on ties.
+export const formatSignedPayoff = (val: number, isDollar = false): string => {
+  const amount = Number(val.toFixed(2));
+  const absolute = Math.abs(amount);
+  const sign = amount < 0 ? '−' : amount > 0 ? '+' : '';
+  if (isDollar) return `${sign}$${absolute.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(absolute) ? 0 : 2 })}`;
+  return `${sign}${absolute} ${pluralWord(absolute, 'pt', 'pts')}`;
 };
 
-export const formatSignedPayoffShort = (val: number, isDollar: boolean = false): string => {
-  if (isDollar) {
-    return val >= 0 ? `+$${Number(val.toFixed(2))}` : `-$${Number(Math.abs(val).toFixed(2))}`;
-  }
-  if (val > 0) return `+${val}`;
-  if (val < 0) return `-${Math.abs(val)}`;
-  return `0`;
+export const formatSignedPayoffShort = (val: number, isDollar = false): string => {
+  return isDollar ? formatSignedPayoff(val, true) : `${val > 0 ? '+' : ''}${Number(val.toFixed(2))}`;
 };
 
 export const SoloLabView: React.FC<SoloLabViewProps> = ({
@@ -146,7 +144,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
   onModuleChange,
   studentId
 }) => {
-  // Solo Lab Supported Educational Modules (Organized into an Authoritative 8-Tier Curriculum: 24 Games Total)
+  // Games follow the curriculum order within the eight tiers.
   const availableModules: Array<{
     id: number;
     title: string;
@@ -511,28 +509,6 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     }
   }, [effectiveStudentId]);
 
-  // One-line friendly completion toast & banner state
-  const [gameCompletionToast, setGameCompletionToast] = useState<{
-    visible: boolean;
-    message: string;
-    isBestResponse: boolean;
-    streak: number;
-  }>({
-    visible: false,
-    message: '',
-    isBestResponse: false,
-    streak: 0
-  });
-
-  // Auto-dismiss floating toast after 6 seconds
-  useEffect(() => {
-    if (!gameCompletionToast.visible) return;
-    const timer = setTimeout(() => {
-      setGameCompletionToast(prev => ({ ...prev, visible: false }));
-    }, 6000);
-    return () => clearTimeout(timer);
-  }, [gameCompletionToast.visible, gameCompletionToast.message]);
-
   // Game picker view mode: 'tiers' shows full 8-Tier Curriculum sections; 'carousel' shows horizontal cards
   const [pickerViewMode, setPickerViewMode] = useState<'tiers' | 'carousel'>('tiers');
 
@@ -615,6 +591,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     }
   });
 
+  const quizFeedbackRef = useRef<HTMLDivElement>(null);
+  const focusQuizFeedback = useRef(false);
   const [quizQuestionIndex, setQuizQuestionIndex] = useState<number>(0);
   const [quizAnswers, setQuizAnswers] = useState<(number | null)[]>([null, null, null]);
   const [isQuizCompleted, setIsQuizCompleted] = useState<boolean>(false);
@@ -659,6 +637,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     if (quizAnswers[quizQuestionIndex] !== null) return;
     const nextAnswers = [...quizAnswers];
     nextAnswers[quizQuestionIndex] = optIdx;
+    focusQuizFeedback.current = true;
     setQuizAnswers(nextAnswers);
 
     // If this choice completes all questions in the quiz, persist best score right away
@@ -675,21 +654,16 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
   };
 
   const handleNextQuizQuestion = () => {
+    focusNextStep.current = true;
     if (quizQuestionIndex < currentQuizQuestions.length - 1) {
       setQuizQuestionIndex(prev => prev + 1);
     } else {
       setIsQuizCompleted(true);
-      const finalScore = quizAnswers.reduce<number>((acc, ans, idx) => {
-        if (ans !== null && currentQuizQuestions[idx] && ans === currentQuizQuestions[idx].correctIndex) {
-          return acc + 1;
-        }
-        return acc;
-      }, 0);
-      saveBestQuizScore(finalScore, selectedModuleId);
     }
   };
 
   const handleRetryQuiz = () => {
+    focusNextStep.current = true;
     setQuizQuestionIndex(0);
     setQuizAnswers([null, null, null]);
     setIsQuizCompleted(false);
@@ -705,7 +679,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
   const activeBot = activeGameBots.find(b => b.id === selectedBotId) || activeGameBots[0];
 
-  // Only Repeated Prisoner's Dilemma (Game 6) has 5 rounds; all other 12 games are single-round matches
+  // The repeated dilemma is the only five-round Solo Lab game.
   const totalRounds = selectedModuleId === 6 ? 5 : 1;
   const [currentRound, setCurrentRound] = useState<number>(1);
   const [history, setHistory] = useState<SoloLabRoundHistoryEntry[]>([]);
@@ -713,7 +687,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
   const [lastRoundResult, setLastRoundResult] = useState<SoloLabRoundHistoryEntry | null>(null);
   const [isExperimentFinished, setIsExperimentFinished] = useState<boolean>(false);
 
-  // Phone-First Horizontal Step Flow State: 1 = Rules, 2 = Choice, 3 = Result, 4 = Go Deeper
+  // Only the active lesson step is mounted.
   const [activeStep, setActiveStep] = useState<number>(1);
   // Briefing mode: 'simple' for fast 5-second rules vs 'expert' for full pre-match strategy intelligence
   const [briefingMode, setBriefingMode] = useState<'simple' | 'expert'>(() => {
@@ -735,31 +709,6 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     }
   };
 
-  // Simple Mode compact bot picker dropdown state
-  const [isSimpleBotPickerOpen, setIsSimpleBotPickerOpen] = useState<boolean>(false);
-  const simpleBotPickerRef = useRef<HTMLDivElement>(null);
-
-  // Simple Mode counterpart bot strategy intel popover state
-  const [isBotIntelOpen, setIsBotIntelOpen] = useState<boolean>(false);
-  const botIntelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (simpleBotPickerRef.current && !simpleBotPickerRef.current.contains(event.target as Node)) {
-        setIsSimpleBotPickerOpen(false);
-      }
-      if (botIntelRef.current && !botIntelRef.current.contains(event.target as Node)) {
-        setIsBotIntelOpen(false);
-      }
-    };
-    if (isSimpleBotPickerOpen || isBotIntelOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isSimpleBotPickerOpen, isBotIntelOpen]);
-
   // Collapsible 'Background and full rules' state for Step 1 (collapsed by default)
   const [isFullRulesExpanded, setIsFullRulesExpanded] = useState<boolean>(false);
 
@@ -770,87 +719,67 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
   // Compact Game Picker toggle (default false so game selection collapses once selected)
   const [isGamePickerExpanded, setIsGamePickerExpanded] = useState<boolean>(false);
 
-  useEffect(() => {
-    setIsSimpleBotPickerOpen(false);
-    setIsBotIntelOpen(false);
-    setIsFullRulesExpanded(false);
-  }, [selectedModuleId]);
+  const lessonRef = useRef<HTMLDivElement>(null);
+  const arenaRef = useRef<HTMLDivElement>(null);
+  const pendingDecision = useRef<number | null>(null);
+  const focusNextStep = useRef(false);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
-  // Real measured height of the mobile sticky action dock (for dynamic Step 2 bottom padding)
-  const [mobileDockHeight, setMobileDockHeight] = useState<number>(72);
-  const mobileDockRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = mobileDockRef.current;
-    if (!el) return;
-
-    const measure = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.height > 0) {
-        setMobileDockHeight(Math.round(rect.height));
-      }
-    };
-
-    measure();
-
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          const h = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
-          if (h > 0) {
-            setMobileDockHeight(Math.round(h));
-          }
-        }
-      });
-      ro.observe(el);
-      return () => ro.disconnect();
-    } else {
-      window.addEventListener('resize', measure);
-      return () => window.removeEventListener('resize', measure);
+  const cancelPendingDecision = () => {
+    if (pendingDecision.current !== null) {
+      window.clearTimeout(pendingDecision.current);
+      pendingDecision.current = null;
     }
-  }, [activeStep, isRoundResolved, selectedModuleId, isGamePickerExpanded]);
+  };
+  useEffect(() => cancelPendingDecision, []);
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-
-  const scrollToStep = (step: number) => {
+  const goToStep = (step: number) => {
+    if (step < 1 || step > 5 || (step > 2 && !isRoundResolved)) return;
+    if (step === activeStep && !isGamePickerExpanded) {
+      arenaRef.current?.focus({ preventScroll: true });
+      lessonRef.current?.scrollIntoView({ block: 'start' });
+      return;
+    }
+    setIsGamePickerExpanded(false);
+    focusNextStep.current = true;
     setActiveStep(step);
-    if (scrollContainerRef.current) {
-      const width = scrollContainerRef.current.clientWidth;
-      scrollContainerRef.current.scrollTo({
-        left: (step - 1) * width,
-        behavior: 'smooth'
-      });
-    }
   };
 
-  const handleScroll = () => {
-    if (!scrollContainerRef.current) return;
-    const { scrollLeft, clientWidth } = scrollContainerRef.current;
-    if (clientWidth > 0) {
-      const calculatedStep = Math.min(5, Math.max(1, Math.round(scrollLeft / clientWidth) + 1));
-      if (calculatedStep !== activeStep) {
-        setActiveStep(calculatedStep);
-      }
-    }
-  };
-
-  // Keep scroll aligned on window resize
+  // Move focus with the content, leaving initial page focus and normal scrolling alone.
   useEffect(() => {
-    const handleResize = () => {
-      if (scrollContainerRef.current) {
-        const width = scrollContainerRef.current.clientWidth;
-        scrollContainerRef.current.scrollLeft = (activeStep - 1) * width;
-      }
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [activeStep]);
+    if (focusQuizFeedback.current) {
+      focusQuizFeedback.current = false;
+      quizFeedbackRef.current?.focus({ preventScroll: true });
+      quizFeedbackRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+    if (!focusNextStep.current || isGamePickerExpanded) return;
+    focusNextStep.current = false;
+    arenaRef.current?.focus({ preventScroll: true });
+    lessonRef.current?.scrollIntoView({ block: 'start' });
+  });
+
+  const startSwipe = (event: React.TouchEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    touchStart.current = null;
+    if (event.touches.length !== 1 || target.closest('button, input, a, select, textarea, summary, [role="slider"], svg, table')) return;
+    for (let el: HTMLElement | null = target; el && el !== event.currentTarget; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)) return;
+    }
+    const { clientX: x, clientY: y } = event.touches[0];
+    if (x > 24 && x < window.innerWidth - 24) touchStart.current = { x, y };
+  };
+  const finishSwipe = (event: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || event.touches.length || !event.changedTouches.length || isBotThinking) return;
+    const dx = event.changedTouches[0].clientX - start.x;
+    const dy = event.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) > Math.max(64, 2 * Math.abs(dy))) goToStep(activeStep + (dx < 0 ? 1 : -1));
+  };
 
   // Game Selection Carousel State & Navigation
   const gameCarouselRef = useRef<HTMLDivElement>(null);
-  const arenaRef = useRef<HTMLDivElement>(null);
   const [activeCardIndex, setActiveCardIndex] = useState<number>(0);
-  const isInitialMountRef = useRef<boolean>(true);
 
   // Compute active card index from scroll position: scrollLeft / (card width + gap)
   const computeActiveIndexFromScroll = (): number => {
@@ -917,29 +846,6 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     });
   };
 
-  // Keyboard Left / Right arrow navigation for the game carousel
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const activeEl = document.activeElement;
-      const isInput = activeEl && (
-        activeEl.tagName === 'INPUT' ||
-        activeEl.tagName === 'TEXTAREA' ||
-        (activeEl as HTMLElement).isContentEditable
-      );
-      if (isInput) return;
-
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        handleArrowScroll('left');
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        handleArrowScroll('right');
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
 
   // Mouse Wheel horizontal scroll support over carousel
   const handleCarouselWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -980,24 +886,11 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     isDraggingRef.current = false;
   };
 
-  // Always start scrolled to card 1 (index 0) on initial load.
-  // Return to the last-played game's card when returning/switching.
   useEffect(() => {
-    if (isInitialMountRef.current) {
-      isInitialMountRef.current = false;
-      if (gameCarouselRef.current) {
-        gameCarouselRef.current.scrollTo({ left: 0, behavior: 'instant' });
-      }
-      setActiveCardIndex(0);
-      return;
-    }
-
-    // When selectedModuleId changes, return carousel to that game's card
-    const idx = availableModules.findIndex(m => m.id === selectedModuleId);
-    if (idx >= 0) {
-      scrollToCard(idx, true);
-    }
-  }, [selectedModuleId]);
+    if (!isGamePickerExpanded) return;
+    setActiveCardIndex(activeModuleIndex);
+    if (pickerViewMode === 'carousel') scrollToCard(activeModuleIndex, false);
+  }, [activeModuleIndex, isGamePickerExpanded, pickerViewMode]);
 
   // IntersectionObserver to accurately track the active visible card
   useEffect(() => {
@@ -1032,22 +925,15 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     return () => {
       observer.disconnect();
     };
-  }, [availableModules.length]);
+  }, [availableModules.length, isGamePickerExpanded, pickerViewMode]);
 
   // Each card's Play button opens exactly that card's game using gameId from card (never active index)
   const handlePlayGame = (gameId: number) => {
-    setSelectedModuleId(gameId);
+    if (gameId === selectedModuleId) {
+      goToStep(activeStep);
+      return;
+    }
     resetExperiment(undefined, gameId);
-    setIsGamePickerExpanded(false);
-    try {
-      safeStorage.setItem('sololab_last_played_game', String(gameId));
-    } catch {
-      // Ignore storage error
-    }
-    scrollToStep(1);
-    if (arenaRef.current) {
-      arenaRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
   };
 
   // Game-specific decision state
@@ -1090,12 +976,13 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
   const [blottoA, setBlottoA] = useState<number>(34);
   const [blottoB, setBlottoB] = useState<number>(33);
   const [blottoC, setBlottoC] = useState<number>(33);
+  const invalidAllocation = selectedModuleId === 23 && blottoA + blottoB + blottoC !== 100;
 
   // Common-Value Oil Lease Auction & Winner's Curse (ID 24)
   const [cvTrueValue, setCvTrueValue] = useState<number>(() => Math.floor(Math.random() * 41) + 30);
-  const [cvPlayerSignal, setCvPlayerSignal] = useState<number>(() => Math.max(10, Math.min(90, Math.round(50 + (Math.random() * 20 - 10)))));
-  const [cvBotSignal, setCvBotSignal] = useState<number>(() => Math.max(10, Math.min(90, Math.round(50 + (Math.random() * 20 - 10)))));
-  const [cvBid, setCvBid] = useState<number>(44);
+  const [cvPlayerSignal, setCvPlayerSignal] = useState<number>(() => cvTrueValue + Math.floor(Math.random() * 21) - 10);
+  const [cvBotSignal, setCvBotSignal] = useState<number>(() => cvTrueValue + Math.floor(Math.random() * 21) - 10);
+  const [cvBid, setCvBid] = useState<number>(() => Math.max(10, cvPlayerSignal - 6));
 
   // Dollar Auction (ID 25)
   const [dollarBid, setDollarBid] = useState<number>(0.8);
@@ -1115,7 +1002,9 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
   // Expert Mode toggle for formal 2x2 payoff matrix & sequential visualizers
   const [showExpertMatrix, setShowExpertMatrix] = useState<boolean>(false);
 
-  const isDollarGame = selectedModuleId === 6 || selectedModuleId === 14 || selectedModuleId === 7 || selectedModuleId === 8 || selectedModuleId === 16 || selectedModuleId === 9 || selectedModuleId === 21 || selectedModuleId === 24 || selectedModuleId === 25 || selectedModuleId === 26 || selectedModuleId === 28;
+  const isDollarGame = [6, 7, 8, 14, 16, 21, 24, 25, 26, 28].includes(selectedModuleId);
+  const formatMove = (move: unknown) => typeof move === 'number' && isDollarGame
+    ? `$${move.toFixed(2)}` : String(move);
 
   const getSelectedActionForGame = (): string | undefined => {
     switch (selectedModuleId) {
@@ -1164,7 +1053,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
   // Sync active module label with parent
   useEffect(() => {
     if (selectedModuleId === 20) {
-      const label = `Node ${centipedeNode} of 6 Chain (Player: 1, 3, 5 · Bot: 2, 4, 6)`;
+      const label = `Turn ${centipedeNode} of 6`;
       onModuleChange?.(20, label, currentModuleIndex, totalModulesCount, completedGameIds.length);
     } else {
       onModuleChange?.(
@@ -1179,7 +1068,13 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
   // Reset experiment
   const resetExperiment = (newBotId?: string, newModuleId?: number) => {
+    cancelPendingDecision();
+    focusNextStep.current = true;
+    setIsGamePickerExpanded(false);
+    setShowExpertMatrix(false);
+    setIsFullRulesExpanded(false);
     if (newModuleId) {
+      safeStorage.setItem('sololab_last_played_game', String(newModuleId));
       setSelectedModuleId(newModuleId);
       const nextGameBots = getBotsForGame(newModuleId);
       setSelectedBotId(newBotId || nextGameBots[0].id);
@@ -1241,16 +1136,44 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     setQuizAnswers([null, null, null]);
     setIsQuizCompleted(false);
 
-    // Reset to Step 1 (or Step 2 on restart of same game)
     setActiveStep(1);
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTo({ left: 0, behavior: 'smooth' });
-    }
   };
 
-  // Submit player's decision for the active round with animated bot thought bubble anticipation
+  // Give only responders the move they can observe. Sealed bids and
+  // simultaneous choices are never passed through this field.
+  const observedMove: string | number | undefined = ({
+    2: launchChoice, 5: deterrenceChoice, 10: signalingChoice, 16: ultimatumOffer,
+    19: trustInvestment, 25: dollarBid, 28: lemonPrice,
+  } as Record<number, string | number>)[selectedModuleId];
+
+  const botContext = (prior: RoundHistoryEntry[], move = observedMove) => ({
+    round: currentRound,
+    totalRounds,
+    history: prior,
+    currentNode: selectedModuleId === 20 ? centipedeNode + 1 : undefined,
+    observedMove: move,
+    botValuation: selectedModuleId === 24 ? cvBotSignal : botValuation,
+  });
+
+  const buyerCarWorth = activeBot.id === 'lemon_peach' ? 9000
+    : activeBot.id === 'lemon_clunker' ? 2640
+    : activeBot.id === 'lemon_certified' ? 7800 : 6000;
+
+  const compareRound = (result: SoloLabRoundHistoryEntry, prior: RoundHistoryEntry[]) =>
+    computeWhatYouCouldHaveGot(
+      selectedModuleId, result.playerAction, result.botNumber ?? result.botAction, result.playerPayoff,
+      {
+        studentValuation, botValuation, signalingType, centipedeNode,
+        cvTrueValue, cvPlayerSignal, cvBotSignal, isDollarGame, history: prior,
+        activeBotId: activeBot.id, botName: activeBot.name, carBuyerValue: buyerCarWorth,
+        responseTo: observedMove === undefined || ['lemon_cynic', 'credulous_buyer'].includes(activeBot.id)
+          ? undefined : move => activeBot.decide(botContext(prior, move)).action,
+      }
+    );
+
+  // Submit a decision once, even if the button is pressed repeatedly.
   const handleSubmitRound = () => {
-    if (isBotThinking) return;
+    if (invalidAllocation || isBotThinking || isRoundResolved || pendingDecision.current !== null) return;
 
     const roundHistoryForBot: RoundHistoryEntry[] = history.map(h => ({
       round: h.round,
@@ -1275,7 +1198,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     setCurrentBotThought(thought);
     setIsBotThinking(true);
 
-    setTimeout(() => {
+    pendingDecision.current = window.setTimeout(() => {
+      pendingDecision.current = null;
       executeSubmitRound(thought, roundHistoryForBot);
     }, 950);
   };
@@ -1285,13 +1209,10 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     let playerPayoff = 0;
     let botPayoff = 0;
 
-    const botDecision = activeBot.decide({
-      round: currentRound,
-      totalRounds,
-      history: roundHistoryForBot,
-      botValuation: selectedModuleId === 24 ? cvBotSignal : botValuation,
-      studentValuation: selectedModuleId === 24 ? cvPlayerSignal : studentValuation
-    });
+    const botDecision = selectedModuleId === 20 && centipedeChoice === 'Take'
+      ? { action: 'No further move', rationale: 'You took the bonus and ended the project before my next turn.' }
+      : activeBot.decide(botContext(roundHistoryForBot));
+    const botNumber = typeof botDecision.action === 'number' ? botDecision.action : undefined;
 
     if (selectedModuleId === 6 || selectedModuleId === 1) {
       // Prisoner's Dilemma (One-Shot or Repeated)
@@ -1359,20 +1280,13 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       } else {
         playerPayoff = 4; botPayoff = 0;
       }
-    } else if (selectedModuleId === 8) {
-      // First-Price Sealed-Bid Auction
-      playerAction = fpAuctionBid;
-      const botAction = Number(botDecision.action);
-      if (playerAction > botAction) {
-        playerPayoff = Math.round((studentValuation - playerAction) * 10) / 10;
-        botPayoff = 0;
-      } else if (botAction > playerAction) {
-        playerPayoff = 0;
-        botPayoff = Math.round((botValuation - botAction) * 10) / 10;
-      } else {
-        playerPayoff = Math.round(((studentValuation - playerAction) / 2) * 10) / 10;
-        botPayoff = Math.round(((botValuation - botAction) / 2) * 10) / 10;
-      }
+    } else if (selectedModuleId === 8 || selectedModuleId === 7) {
+      // Use the same price and tie rules as the What-If comparison.
+      const secondPrice = selectedModuleId === 7;
+      playerAction = secondPrice ? auctionBid : fpAuctionBid;
+      const otherBid = Number(botDecision.action);
+      playerPayoff = Number(auctionPreview(studentValuation, playerAction, otherBid, secondPrice).profit.toFixed(2));
+      botPayoff = Number(auctionPreview(botValuation, otherBid, playerAction, secondPrice).profit.toFixed(2));
     } else if (selectedModuleId === 9) {
       // Split-the-Pie Bargaining (Demand Game with Outside Options)
       playerAction = pieDemand;
@@ -1429,21 +1343,6 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
         playerPayoff = sharedProfit;
         botPayoff = sharedProfit;
       }
-    } else if (selectedModuleId === 7) {
-      // Second-Price Vickrey Auction
-      playerAction = auctionBid;
-      const botAction = Number(botDecision.action);
-
-      if (playerAction > botAction) {
-        playerPayoff = Math.round((studentValuation - botAction) * 10) / 10;
-        botPayoff = 0;
-      } else if (botAction > playerAction) {
-        playerPayoff = 0;
-        botPayoff = Math.round((botValuation - playerAction) * 10) / 10;
-      } else {
-        playerPayoff = Math.round(((studentValuation - botAction) / 2) * 10) / 10;
-        botPayoff = Math.round(((botValuation - playerAction) / 2) * 10) / 10;
-      }
     } else if (selectedModuleId === 11) {
       // Keynesian Beauty Contest (2/3 of Average)
       playerAction = beautyGuess;
@@ -1486,19 +1385,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     } else if (selectedModuleId === 16) {
       // Ultimatum Bargaining ($10 Pie)
       playerAction = ultimatumOffer;
-      let accepted = true;
-      if (activeBot.id === 'equity_enforcer') {
-        accepted = ultimatumOffer >= 4.5;
-      } else if (activeBot.id === 'spiteful_punisher') {
-        accepted = ultimatumOffer >= 3.0;
-      } else if (activeBot.id === 'homo_economicus') {
-        accepted = ultimatumOffer >= 0.5;
-      } else {
-        accepted = ultimatumOffer >= 2.5;
-      }
-
-      botDecision.action = accepted ? 'Accept' : 'Reject';
-      if (accepted) {
+      if (botDecision.action === 'Accept') {
         playerPayoff = Math.round((10 - ultimatumOffer) * 10) / 10;
         botPayoff = Math.round(ultimatumOffer * 10) / 10;
       } else {
@@ -1536,23 +1423,9 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       // The Trust Game (Investment triples)
       playerAction = trustInvestment;
       const tripled = trustInvestment * 3;
-      let returned = 0;
-
-      if (activeBot.id === 'selfish_trustee') {
-        returned = 0;
-      } else if (activeBot.id === 'fair_reciprocator') {
-        returned = Math.round((tripled / 2) * 10) / 10;
-      } else if (activeBot.id === 'opportunistic_trustee') {
-        returned = trustInvestment > 6 ? Math.round(trustInvestment * 0.5) : trustInvestment;
-      } else {
-        returned = Math.round(trustInvestment * 1.2);
-      }
-
-      botDecision.action = returned;
-      botDecision.rationale = `Received ${trustInvestment} pts (tripled to ${tripled}). Returned ${returned} pts.`;
-
-      playerPayoff = (10 - trustInvestment) + returned;
-      botPayoff = tripled - returned;
+      const returned = Number(botDecision.action);
+      playerPayoff = Math.round((10 - trustInvestment + returned) * 10) / 10;
+      botPayoff = Math.round((tripled - returned) * 10) / 10;
     } else if (selectedModuleId === 12) {
       // Public Goods Dilemma
       playerAction = publicGoodsContr;
@@ -1560,8 +1433,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       const totalPool = playerAction + botAction;
       const share = Math.round((totalPool * 1.6 / 2) * 10) / 10;
 
-      playerPayoff = (20 - playerAction) + share;
-      botPayoff = (20 - botAction) + share;
+      playerPayoff = Number((20 - playerAction + share).toFixed(1));
+      botPayoff = Number((20 - botAction + share).toFixed(1));
     } else if (selectedModuleId === 20) {
       // Centipede Game
       const myNode = centipedeNode;
@@ -1571,26 +1444,13 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       if (centipedeChoice === 'Take') {
         [playerPayoff, botPayoff] = centipedePayoff(myNode);
         playerAction = `Take at Node ${myNode}`;
-        botDecision.action = 'Passed previously';
+        botDecision.action = centipedeNode === 1 ? 'No turn yet' : 'Passed previously';
         setCentipedeExitNode(myNode);
         setCentipedeExitAction('Take (Player)');
       } else {
         // Player Passed, now Bot's turn at Node + 1
         const botNode = myNode + 1;
-        let botTakes = false;
-        if (activeBot.id === 'always_defect_centipede' || activeBot.id === 'backward_induction_bot') {
-          botTakes = true;
-        } else if (activeBot.id === 'tit_for_tat_centipede' || activeBot.id === 'cooperative_centipede') {
-          botTakes = botNode === 6;
-        } else if (activeBot.id === 'empirical_palfrey_centipede') {
-          // Bounded rationality: Palfrey passes early with human lab likelihoods
-          const passProb = botNode === 2 ? 0.80 : botNode === 4 ? 0.45 : 0.15;
-          botTakes = Math.random() >= passProb;
-        } else {
-          botTakes = Math.random() < 0.6;
-        }
-
-        if (botTakes) {
+        if (botDecision.action === 'Take') {
           [playerPayoff, botPayoff] = centipedePayoff(botNode);
           playerAction = `Pass at Node ${myNode}`;
           botDecision.action = `Take at Node ${botNode}`;
@@ -1606,6 +1466,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
             setCentipedeExitAction('Terminal Cooperation');
             setCentipedePath(p => [...p, { node: 6, player: 'Bot', action: 'Pass' }]);
           } else {
+            focusNextStep.current = true;
             setCentipedeNode(botNode + 1);
             setCentipedePath(p => [...p, { node: botNode, player: 'Bot', action: 'Pass' }]);
             setIsBotThinking(false);
@@ -1738,20 +1599,12 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       }
       playerPayoff = Math.round(fisheryEffort * (revenuePerBoat - 1.5) * 10) / 10;
       botPayoff = Math.round(botEffortVal * (revenuePerBoat - 1.5) * 10) / 10;
-      botDecision.action = `${botEffortVal} trawlers (Total Fleet: ${totalEffort} boats · ${totalEffort > 12 ? 'Overfished!' : 'Stock Healthy'})`;
+      botDecision.action = `${botEffortVal} trawlers (${totalEffort} boats in total)`;
     } else if (selectedModuleId === 28) {
       // Market for Lemons & Asymmetric Quality (Akerlof 1970)
       playerAction = `$${lemonPrice.toLocaleString()}`;
       const isAccepted = String(botDecision.action).includes('Accept');
       if (isAccepted) {
-        let buyerCarWorth = 6000;
-        if (activeBot.id === 'lemon_peach') {
-          buyerCarWorth = 9000; // 1.2 * 7500
-        } else if (activeBot.id === 'lemon_clunker') {
-          buyerCarWorth = 2640; // 1.2 * 2200
-        } else if (activeBot.id === 'lemon_certified') {
-          buyerCarWorth = 7800; // 1.2 * 6500
-        }
         playerPayoff = Math.round(((buyerCarWorth - lemonPrice) / 100) * 100) / 100;
         botPayoff = Math.round(((lemonPrice - (buyerCarWorth / 1.2)) / 100) * 100) / 100;
       } else {
@@ -1761,6 +1614,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     }
 
     const roundResult: SoloLabRoundHistoryEntry = {
+      botNumber,
       round: currentRound,
       playerAction,
       botAction: botDecision.action,
@@ -1768,8 +1622,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       botPayoff,
       botRationale: botDecision.rationale,
       botThought: resolvedThought,
-      playerValuation: selectedModuleId === 7 ? studentValuation : selectedModuleId === 24 ? cvPlayerSignal : undefined,
-      botValuation: selectedModuleId === 7 ? botValuation : selectedModuleId === 24 ? cvBotSignal : undefined
+      playerValuation: [7, 8].includes(selectedModuleId) ? studentValuation : selectedModuleId === 24 ? cvPlayerSignal : undefined,
+      botValuation: [7, 8].includes(selectedModuleId) ? botValuation : selectedModuleId === 24 ? cvBotSignal : undefined,
     };
 
     setLastRoundResult(roundResult);
@@ -1780,52 +1634,16 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     if (currentRound >= totalRounds) {
       markGameCompleted(selectedModuleId);
 
-      const counterfactual = computeWhatYouCouldHaveGot(
-        selectedModuleId,
-        playerAction,
-        botDecision.action,
-        playerPayoff,
-        {
-          studentValuation: selectedModuleId === 7 ? studentValuation : selectedModuleId === 24 ? cvPlayerSignal : undefined,
-          botValuation: selectedModuleId === 7 ? botValuation : selectedModuleId === 24 ? cvBotSignal : undefined,
-          activeBotId: activeBot.id,
-          botName: activeBot.name,
-          signalingType,
-          centipedeNode,
-          cvTrueValue,
-          cvPlayerSignal,
-          cvBotSignal,
-          isDollarGame,
-          history: roundHistoryForBot
-        }
-      );
+      const counterfactual = compareRound(roundResult, roundHistoryForBot);
 
-      const isBest = counterfactual.isBestResponse;
-      if (!counterfactual.comparisonAvailable) {
-        setGameCompletionToast({ visible: false, message: '', isBestResponse: false, streak: masteryStreak });
-      } else {
-        const nextStreak = isBest ? masteryStreak + 1 : 0;
-        saveMasteryStreak(nextStreak);
-
-        const toastMessage = isBest
-          ? (nextStreak > 1
-              ? `Streak ${nextStreak}: you found the best response!`
-              : `Streak 1: you found the best response!`)
-          : `Streak reset: you scored ${formatSignedPayoffShort(playerPayoff, isDollarGame)} · Best response was ${counterfactual.bestActionLabel}`;
-
-        setGameCompletionToast({
-          visible: true,
-          message: toastMessage,
-          isBestResponse: isBest,
-          streak: nextStreak
-        });
+      if (counterfactual.comparisonAvailable) {
+        saveMasteryStreak(counterfactual.isBestResponse ? masteryStreak + 1 : 0);
       }
     }
 
-    // Automatically transition to Step 3: Result & Key Takeaway
-    setTimeout(() => {
-      scrollToStep(3);
-    }, 60);
+    focusNextStep.current = true;
+    setIsGamePickerExpanded(false);
+    setActiveStep(3);
   };
 
   const handleNextRound = () => {
@@ -1835,16 +1653,15 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       setIsBotThinking(false);
       setCurrentBotThought('');
       setLastRoundResult(null);
-      setTimeout(() => {
-        scrollToStep(2);
-      }, 60);
+      setShowExpertMatrix(false);
+      goToStep(2);
     } else {
       setIsExperimentFinished(true);
     }
   };
 
-  const playerTotalScore = Math.round(history.reduce((sum, h) => sum + h.playerPayoff, 0) * 10) / 10;
-  const botTotalScore = Math.round(history.reduce((sum, h) => sum + h.botPayoff, 0) * 10) / 10;
+  const playerTotalScore = Math.round(history.reduce((sum, h) => sum + h.playerPayoff, 0) * 100) / 100;
+  const botTotalScore = Math.round(history.reduce((sum, h) => sum + h.botPayoff, 0) * 100) / 100;
 
   const debriefData: DebriefData = {
     gameTitle: availableModules[activeModuleIndex]?.title || 'Game Theory Simulation',
@@ -1900,12 +1717,15 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       onChange(next);
     };
 
+    const reading = displayValue || (unitPrefix === '$'
+      ? '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : `${unitPrefix}${value}${unitSuffix}`);
     return (
-      <div className="space-y-4 bg-slate-950/80 p-4 sm:p-5 rounded-2xl border border-slate-800">
+      <div className="space-y-3 bg-slate-950/80 p-3 sm:p-5 rounded-2xl border border-slate-800">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-          <span className="text-base sm:text-lg font-bold text-white">{label}</span>
-          <span className="font-mono text-3xl sm:text-4xl font-black text-blue-400">
-            {displayValue || `${unitPrefix}${value}${unitSuffix}`}
+          <span className="text-sm sm:text-base font-semibold text-slate-200">{label}</span>
+          <span className="text-xl sm:text-2xl font-bold text-sky-300 tabular-nums break-words">
+            {reading}
           </span>
         </div>
 
@@ -1915,21 +1735,23 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
             type="button"
             onClick={handleDecrement}
             disabled={value <= min}
-            aria-label="Decrease value"
-            className="w-14 h-14 min-w-[56px] min-h-[56px] text-3xl font-black bg-slate-800 hover:bg-slate-700 active:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-2xl border border-slate-700 flex items-center justify-center cursor-pointer transition-all select-none shadow-md"
+            aria-label={`Decrease ${label}`}
+            className="h-11 w-11 shrink-0 text-2xl font-black bg-slate-800 hover:bg-slate-700 active:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-2xl border border-slate-700 flex items-center justify-center cursor-pointer transition-all select-none shadow-md"
           >
             −
           </button>
 
-          <div className="flex-1 relative flex items-center py-2">
+          <div className="flex-1 min-w-0 relative flex items-center py-2">
             <input
               type="range"
+              aria-label={label}
+              aria-valuetext={reading}
               min={min}
               max={max}
               step={step}
               value={value}
               onChange={(e) => onChange(parseFloat(e.target.value))}
-              className="w-full accent-blue-500 h-4 sm:h-5 bg-slate-800 rounded-full cursor-pointer touch-none [&::-webkit-slider-thumb]:w-8 [&::-webkit-slider-thumb]:h-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-400 [&::-webkit-slider-thumb]:shadow-lg [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white"
+              className="w-full min-w-0 accent-blue-500 h-4 sm:h-5 bg-slate-800 rounded-full cursor-pointer touch-pan-y [&::-webkit-slider-thumb]:w-8 [&::-webkit-slider-thumb]:h-8 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-400 [&::-webkit-slider-thumb]:shadow-lg [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white"
             />
           </div>
 
@@ -1937,22 +1759,23 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
             type="button"
             onClick={handleIncrement}
             disabled={value >= max}
-            aria-label="Increase value"
-            className="w-14 h-14 min-w-[56px] min-h-[56px] text-3xl font-black bg-slate-800 hover:bg-slate-700 active:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-2xl border border-slate-700 flex items-center justify-center cursor-pointer transition-all select-none shadow-md"
+            aria-label={`Increase ${label}`}
+            className="h-11 w-11 shrink-0 text-2xl font-black bg-slate-800 hover:bg-slate-700 active:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-2xl border border-slate-700 flex items-center justify-center cursor-pointer transition-all select-none shadow-md"
           >
             +
           </button>
         </div>
 
-        {/* Preset Benchmark Chips (all touch targets >= 48px) */}
+        {/* Shortcuts use legal moves from the same range. */}
         {benchmarks && benchmarks.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-1">
+          <div className="flex flex-wrap gap-2">
             {benchmarks.map((b, bIdx) => (
               <button
                 key={bIdx}
                 type="button"
+                aria-pressed={value === b.val}
                 onClick={() => onChange(b.val)}
-                className={`min-h-[48px] px-4 py-2.5 rounded-xl text-xs sm:text-sm md:text-base font-mono font-bold transition-all cursor-pointer ${
+                className={`min-h-11 px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                   value === b.val
                     ? 'bg-blue-600 text-white shadow-md ring-1 ring-blue-300'
                     : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
@@ -1965,7 +1788,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
         )}
 
         {subtext && (
-          <p className="text-sm sm:text-base text-slate-300 bg-slate-900/90 p-3 rounded-xl border border-slate-800/80 leading-relaxed">
+          <p className="text-sm text-slate-300 leading-relaxed">
             {subtext}
           </p>
         )}
@@ -2336,524 +2159,12 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
     }
   };
 
-  // Mobile Thumb-Friendly Action Dock Stepper Helper (>=56px touch targets)
-  const renderCompactThumbStepper = (
-    label: string,
-    value: number,
-    min: number,
-    max: number,
-    step: number,
-    displayStr: string,
-    onChange: (v: number) => void
-  ) => {
-    return (
-      <div className="bg-slate-900/95 border border-slate-800 rounded-xl px-2 py-1 flex items-center justify-between gap-2 shadow-inner">
-        <button
-          type="button"
-          disabled={value <= min}
-          onClick={() => onChange(Math.max(min, Math.round((value - step) * 100) / 100))}
-          className="w-12 h-12 min-w-[48px] min-h-[48px] text-2xl font-black bg-slate-800 hover:bg-slate-700 active:bg-slate-600 disabled:opacity-20 disabled:cursor-not-allowed text-white rounded-xl border border-slate-700 flex items-center justify-center shrink-0 cursor-pointer shadow select-none active:scale-95 transition-all"
-          aria-label={`Decrease ${label}`}
-        >
-          −
-        </button>
-
-        <div className="flex-1 min-w-0 flex flex-col items-center justify-center px-1">
-          <div className="flex items-center justify-between w-full text-[11px] font-bold text-slate-300">
-            <span className="truncate">{label}</span>
-            <span className="font-mono text-sm font-black text-blue-400 shrink-0 ml-1">
-              {displayStr}
-            </span>
-          </div>
-          <input
-            type="range"
-            min={min}
-            max={max}
-            step={step}
-            value={value}
-            onChange={(e) => onChange(parseFloat(e.target.value))}
-            className="w-full accent-blue-500 h-2 bg-slate-800 rounded-full cursor-pointer mt-0.5 touch-none"
-          />
-        </div>
-
-        <button
-          type="button"
-          disabled={value >= max}
-          onClick={() => onChange(Math.min(max, Math.round((value + step) * 100) / 100))}
-          className="w-12 h-12 min-w-[48px] min-h-[48px] text-2xl font-black bg-slate-800 hover:bg-slate-700 active:bg-slate-600 disabled:opacity-20 disabled:cursor-not-allowed text-white rounded-xl border border-slate-700 flex items-center justify-center shrink-0 cursor-pointer shadow select-none active:scale-95 transition-all"
-          aria-label={`Increase ${label}`}
-        >
-          +
-        </button>
-      </div>
-    );
-  };
-
-  // Render Thumb-Friendly Controls in Mobile Sticky Action Dock across all 28 games
-  const renderMobileActionDockControls = () => {
-    switch (selectedModuleId) {
-      case 1:
-      case 6:
-        return (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPdChoice('Cooperate')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                pdChoice === 'Cooperate'
-                  ? 'bg-emerald-600 border-emerald-400 text-white shadow-lg ring-2 ring-emerald-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🤝</span>
-              <span>Cooperate</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPdChoice('Defect')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                pdChoice === 'Defect'
-                  ? 'bg-rose-600 border-rose-400 text-white shadow-lg ring-2 ring-rose-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">⚔️</span>
-              <span>Defect</span>
-            </button>
-          </div>
-        );
-      case 2:
-        return (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setLaunchChoice('Launch')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                launchChoice === 'Launch'
-                  ? 'bg-blue-600 border-blue-400 text-white shadow-lg ring-2 ring-blue-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🚀</span>
-              <span>Launch Now</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setLaunchChoice('Wait')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                launchChoice === 'Wait'
-                  ? 'bg-amber-600 border-amber-400 text-white shadow-lg ring-2 ring-amber-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">⏳</span>
-              <span>Wait & Refine</span>
-            </button>
-          </div>
-        );
-      case 3:
-        return (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPrice2x2Choice('High Price')}
-              className={`min-h-[48px] py-1.5 px-2 rounded-xl border-2 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                price2x2Choice === 'High Price'
-                  ? 'bg-emerald-600 border-emerald-400 text-white shadow-lg ring-2 ring-emerald-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🏷️</span>
-              <span>High Price ($4)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPrice2x2Choice('Low Price')}
-              className={`min-h-[48px] py-1.5 px-2 rounded-xl border-2 font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                price2x2Choice === 'Low Price'
-                  ? 'bg-rose-600 border-rose-400 text-white shadow-lg ring-2 ring-rose-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">⚡</span>
-              <span>Low Price ($3)</span>
-            </button>
-          </div>
-        );
-      case 4:
-        return (
-          <div className="grid grid-cols-3 gap-1.5">
-            {(['Monday', 'Wednesday', 'Friday'] as const).map(day => (
-              <button
-                key={day}
-                type="button"
-                onClick={() => setTimingChoice(day)}
-                className={`min-h-[48px] py-1.5 px-1 rounded-xl border-2 font-black text-xs sm:text-sm flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 ${
-                  timingChoice === day
-                    ? 'bg-blue-600 border-blue-400 text-white shadow-lg ring-2 ring-blue-300/60'
-                    : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-                }`}
-              >
-                <span>📅</span>
-                <span>{day.slice(0, 3)}</span>
-              </button>
-            ))}
-          </div>
-        );
-      case 5:
-        return (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setDeterrenceChoice('Commit')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                deterrenceChoice === 'Commit'
-                  ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg ring-2 ring-indigo-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🏰</span>
-              <span>Commit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeterrenceChoice('Stay Flexible')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                deterrenceChoice === 'Stay Flexible'
-                  ? 'bg-amber-600 border-amber-400 text-white shadow-lg ring-2 ring-amber-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🔄</span>
-              <span>Stay Flexible</span>
-            </button>
-          </div>
-        );
-      case 7:
-        return renderCompactThumbStepper(`Vickrey Bid (Val: $${studentValuation})`, auctionBid, 0, 100, 1, `$${auctionBid}.00`, setAuctionBid);
-      case 8:
-        return renderCompactThumbStepper(`First-Price Bid (Val: $${studentValuation})`, fpAuctionBid, 0, 100, 0.5, `$${fpAuctionBid.toFixed(2)}`, setFpAuctionBid);
-      case 9:
-        return renderCompactThumbStepper("Pie Share Demand", pieDemand, 0, 10, 0.5, `$${pieDemand.toFixed(2)}`, setPieDemand);
-      case 10:
-        return (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSignalingChoice('Yes (Costly)')}
-              className={`min-h-[48px] py-1.5 px-2 rounded-xl border-2 font-black text-xs sm:text-sm flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 ${
-                signalingChoice === 'Yes (Costly)'
-                  ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg ring-2 ring-indigo-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🎓</span>
-              <span>Earn Degree</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSignalingChoice('No')}
-              className={`min-h-[48px] py-1.5 px-2 rounded-xl border-2 font-black text-xs sm:text-sm flex items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 ${
-                signalingChoice === 'No'
-                  ? 'bg-slate-700 border-slate-500 text-white shadow-lg ring-2 ring-slate-400/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">💼</span>
-              <span>Direct Work</span>
-            </button>
-          </div>
-        );
-      case 11:
-        return renderCompactThumbStepper("Beauty Contest Guess", beautyGuess, 0, 100, 1, `${beautyGuess}`, setBeautyGuess);
-      case 12:
-        return renderCompactThumbStepper("Fishery Tokens / Contr", publicGoodsContr, 0, 20, 1, `${publicGoodsContr} pts`, setPublicGoodsContr);
-      case 13:
-        return (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setStagChoice('Stag')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                stagChoice === 'Stag'
-                  ? 'bg-emerald-600 border-emerald-400 text-white shadow-lg ring-2 ring-emerald-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🦌</span>
-              <span>Hunt Stag</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setStagChoice('Hare')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                stagChoice === 'Hare'
-                  ? 'bg-amber-600 border-amber-400 text-white shadow-lg ring-2 ring-amber-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🐇</span>
-              <span>Hunt Hare</span>
-            </button>
-          </div>
-        );
-      case 14:
-        return renderCompactThumbStepper("Price / Gallon", bertrandPrice, 0, 10, 0.25, `$${bertrandPrice.toFixed(2)}`, setBertrandPrice);
-      case 15:
-        return (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setHawkChoice('Dove')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                hawkChoice === 'Dove'
-                  ? 'bg-emerald-600 border-emerald-400 text-white shadow-lg ring-2 ring-emerald-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🕊️</span>
-              <span>Dove (Share)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setHawkChoice('Hawk')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                hawkChoice === 'Hawk'
-                  ? 'bg-rose-600 border-rose-400 text-white shadow-lg ring-2 ring-rose-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🦅</span>
-              <span>Hawk (Fight)</span>
-            </button>
-          </div>
-        );
-      case 16:
-        return renderCompactThumbStepper("Offer to Responder", ultimatumOffer, 0, 10, 1, `$${ultimatumOffer}`, setUltimatumOffer);
-      case 17:
-        return (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPenniesChoice('Heads')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                penniesChoice === 'Heads'
-                  ? 'bg-amber-600 border-amber-400 text-white shadow-lg ring-2 ring-amber-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🪙</span>
-              <span>Heads</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPenniesChoice('Tails')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                penniesChoice === 'Tails'
-                  ? 'bg-amber-600 border-amber-400 text-white shadow-lg ring-2 ring-amber-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🪙</span>
-              <span>Tails</span>
-            </button>
-          </div>
-        );
-      case 18:
-        return (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setBattleChoice('Opera')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                battleChoice === 'Opera'
-                  ? 'bg-purple-600 border-purple-400 text-white shadow-lg ring-2 ring-purple-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🎭</span>
-              <span>Opera</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setBattleChoice('Football')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                battleChoice === 'Football'
-                  ? 'bg-amber-600 border-amber-400 text-white shadow-lg ring-2 ring-amber-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">⚽</span>
-              <span>Football</span>
-            </button>
-          </div>
-        );
-      case 19:
-        return renderCompactThumbStepper("Trust Transfer", trustInvestment, 0, 10, 1, `$${trustInvestment}`, setTrustInvestment);
-      case 20:
-        return (
-          <div className="space-y-1.5">
-            <p className="text-xs text-sky-100 leading-snug">
-              Sponsor-funded project: each Pass earns 1 point for both. Take closes it and gives the taker a 2-point bonus. Take now: You {centipedePayoff(centipedeNode)[0]}, Bot {centipedePayoff(centipedeNode)[1]}. If you Pass and the bot Takes next: You {centipedePayoff(centipedeNode + 1)[0]}, Bot {centipedePayoff(centipedeNode + 1)[1]}.
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-              type="button"
-              onClick={() => setCentipedeChoice('Pass')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                centipedeChoice === 'Pass'
-                  ? 'bg-emerald-600 border-emerald-400 text-white shadow-lg ring-2 ring-emerald-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">➡️</span>
-              <span>Pass (Bot's turn)</span>
-              </button>
-              <button
-              type="button"
-              onClick={() => setCentipedeChoice('Take')}
-              className={`min-h-[48px] py-1.5 px-3 rounded-xl border-2 font-black text-sm sm:text-base flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                centipedeChoice === 'Take'
-                  ? 'bg-rose-600 border-rose-400 text-white shadow-lg ring-2 ring-rose-300/60'
-                  : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              <span className="text-lg">🛑</span>
-              <span>Take (End match)</span>
-              </button>
-            </div>
-          </div>
-        );
-      case 21:
-        return renderCompactThumbStepper("Production Output", cournotQuantity, 10, 45, 0.5, `${cournotQuantity.toFixed(1)} units`, setCournotQuantity);
-      case 22:
-        return renderCompactThumbStepper("Beach Stand Location", hotellingLocation, 0, 100, 1, `Pos ${hotellingLocation}`, setHotellingLocation);
-      case 23: {
-        const blottoSum = blottoA + blottoB + blottoC;
-        return (
-          <div className="space-y-1 bg-slate-900/95 border border-slate-800 rounded-xl p-1.5 shadow-inner">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-300 px-0.5">
-              <span>Allocate 100 Battalions:</span>
-              <span className={`font-mono text-[11px] px-1.5 py-0.2 rounded font-black ${
-                blottoSum === 100
-                  ? 'bg-emerald-950 text-emerald-300 border border-emerald-700'
-                  : 'bg-rose-950 text-rose-300 border border-rose-700'
-              }`}>
-                {blottoSum}/100 {blottoSum === 100 ? '✓' : `(${100 - blottoSum > 0 ? `+${100 - blottoSum}` : 100 - blottoSum})`}
-              </span>
-            </div>
-            {/* 3 Fronts in a tight horizontal grid */}
-            <div className="grid grid-cols-3 gap-1">
-              {[
-                { label: 'A', val: blottoA, set: setBlottoA },
-                { label: 'B', val: blottoB, set: setBlottoB },
-                { label: 'C', val: blottoC, set: setBlottoC }
-              ].map(f => (
-                <div key={f.label} className="bg-slate-950/80 p-1 rounded-lg border border-slate-800/80 flex items-center justify-between gap-1">
-                  <button
-                    type="button"
-                    disabled={f.val <= 0}
-                    onClick={() => f.set(Math.max(0, f.val - 5))}
-                    className="w-8 h-9 min-h-[44px] text-lg font-black bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white rounded-md flex items-center justify-center shrink-0 disabled:opacity-20 cursor-pointer select-none"
-                    aria-label={`Decrease Front ${f.label}`}
-                  >
-                    −
-                  </button>
-                  <div className="text-center min-w-0 flex-1">
-                    <div className="text-[9px] text-slate-400 font-bold uppercase">Front {f.label}</div>
-                    <div className="font-mono text-sm font-black text-amber-400 leading-tight">{f.val}</div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={f.val >= 100}
-                    onClick={() => f.set(Math.min(100, f.val + 5))}
-                    className="w-8 h-9 min-h-[44px] text-lg font-black bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white rounded-md flex items-center justify-center shrink-0 disabled:opacity-20 cursor-pointer select-none"
-                    aria-label={`Increase Front ${f.label}`}
-                  >
-                    +
-                  </button>
-                </div>
-              ))}
-            </div>
-            {/* Quick Presets in 2-column stacked layout with >=13px font & >=44px touch targets */}
-            <div className="grid grid-cols-2 gap-1.5 pt-1">
-              <button
-                type="button"
-                onClick={() => { setBlottoA(34); setBlottoB(33); setBlottoC(33); }}
-                className="min-h-[44px] px-2 py-2 text-[13px] font-bold font-mono bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-100 rounded-xl border border-slate-700 flex items-center justify-center text-center cursor-pointer select-none active:scale-95 transition-all shadow-xs"
-              >
-                Balanced 34/33/33
-              </button>
-              <button
-                type="button"
-                onClick={() => { setBlottoA(50); setBlottoB(50); setBlottoC(0); }}
-                className="min-h-[44px] px-2 py-2 text-[13px] font-bold font-mono bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-100 rounded-xl border border-slate-700 flex items-center justify-center text-center cursor-pointer select-none active:scale-95 transition-all shadow-xs"
-              >
-                2-Front 50/50/0
-              </button>
-              <button
-                type="button"
-                onClick={() => { setBlottoA(80); setBlottoB(10); setBlottoC(10); }}
-                className="min-h-[44px] px-2 py-2 text-[13px] font-bold font-mono bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-100 rounded-xl border border-slate-700 col-span-2 flex items-center justify-center text-center cursor-pointer select-none active:scale-95 transition-all shadow-xs"
-              >
-                Blitz 80/10/10
-              </button>
-            </div>
-          </div>
-        );
-      }
-      case 24:
-        return renderCompactThumbStepper(`Oil Lease Bid (Est: $${cvPlayerSignal.toFixed(0)})`, cvBid, 10, 100, 1, `$${cvBid.toFixed(2)}`, setCvBid);
-      case 25:
-        return renderCompactThumbStepper("Dollar Auction Bid", dollarBid, 0.1, 2.5, 0.1, `$${dollarBid.toFixed(2)}`, setDollarBid);
-      case 26:
-        return renderCompactThumbStepper("Traveler Luggage Claim", travelerClaim, 2, 100, 1, `$${travelerClaim}`, setTravelerClaim);
-      case 27:
-        return renderCompactThumbStepper("Ocean Trawlers", fisheryEffort, 0, 10, 1, `${fisheryEffort} boats`, setFisheryEffort);
-      case 28:
-        return renderCompactThumbStepper("Car Offer Price", lemonPrice, 1000, 9000, 250, `$${lemonPrice.toLocaleString()}`, setLemonPrice);
-      default:
-        return null;
-    }
-  };
-
   return (
-    <div className="space-y-3 sm:space-y-4">
-      {/* Floating Friendly Completion Toast (Visible on Step 1 or 2; automatically dismissed in Step 3 to prevent overlap with the in-page streak card) */}
-      {gameCompletionToast.visible && activeStep !== 3 && (
-        <aside
-          role="status"
-          aria-live="polite"
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-md border flex items-center justify-between gap-2.5 animate-in fade-in slide-in-from-top-3 duration-200 bg-[#111827]/95 box-border"
-          style={{
-            borderColor: gameCompletionToast.isBestResponse ? 'rgba(16, 185, 129, 0.5)' : 'rgba(56, 189, 248, 0.45)'
-          }}
-        >
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            {gameCompletionToast.isBestResponse ? (
-              <Flame className="w-5 h-5 text-emerald-400 shrink-0" />
-            ) : (
-              <Zap className="w-5 h-5 text-sky-400 shrink-0" />
-            )}
-            <p className="text-xs sm:text-sm font-semibold text-slate-100 leading-snug break-words">
-              {gameCompletionToast.message}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setGameCompletionToast(prev => ({ ...prev, visible: false }))}
-            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/[0.08] transition-colors shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
-            aria-label="Dismiss notification"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </aside>
-      )}
-
+    <div ref={lessonRef} className="solo-lesson scroll-mt-[4.5rem] space-y-3 sm:space-y-4">
       {/* Unified Compact Game & Step Control Strip */}
-      <div className="w-full max-w-full overflow-hidden bg-[#111827] border border-white/[0.08] rounded-2xl px-2.5 sm:px-3.5 py-2 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-        {/* Left: Previous Game Arrow + Current Active Game Info + Switcher */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 w-full md:w-auto min-w-0 justify-between md:justify-start">
+      <div className="w-full max-w-full bg-[#111827] border border-white/[0.08] rounded-2xl px-2 sm:px-3.5 py-2 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+        {/* Game navigation */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 w-full lg:w-auto min-w-0 justify-between lg:justify-start">
           <button
             type="button"
             onClick={() => {
@@ -2872,7 +2183,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
           <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden px-0.5">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden text-[11px] font-mono">
+              <div className="flex items-center gap-1.5 sm:flex-wrap text-[11px] font-mono">
                 <span className="font-semibold text-sky-400 uppercase tracking-wider shrink-0 whitespace-nowrap tabular-nums">
                   Game {currentModuleIndex}/{totalModulesCount}
                 </span>
@@ -2894,9 +2205,9 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                 )}
                 {masteryStreak > 0 && (
                   <>
-                    <span className="text-slate-600">·</span>
+                    <span className="hidden sm:inline text-slate-600">·</span>
                     <span
-                      className="text-amber-400 font-semibold inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap tabular-nums"
+                      className="text-amber-400 font-semibold hidden sm:inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap tabular-nums"
                       title="Mastery Streak: Consecutive games in which you reached the best response"
                     >
                       <Flame className="w-3 h-3" />
@@ -2906,8 +2217,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                 )}
                 {completedGameIds.includes(selectedModuleId) && (
                   <>
-                    <span className="text-slate-600">·</span>
-                    <span className="text-emerald-400 font-semibold inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap">
+                    <span className="hidden sm:inline text-slate-600">·</span>
+                    <span className="text-emerald-400 font-semibold hidden sm:inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap">
                       <Check className="w-3 h-3" />
                       <span className="hidden sm:inline">Done</span>
                     </span>
@@ -2922,28 +2233,28 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   </>
                 )}
               </div>
-              <h3 className="text-xs sm:text-sm font-bold text-slate-50 truncate leading-tight mt-0.5" title={activeModule?.title}>
+              <p className="hidden min-[480px]:block text-xs sm:text-sm font-bold text-slate-50 truncate leading-tight mt-0.5" title={activeModule?.title}>
                 {activeModule?.shortTitle || activeModule?.title}
-              </h3>
+              </p>
+              {completedGameIds.includes(selectedModuleId) && (
+                <span className="min-[480px]:hidden inline-flex items-center gap-1 text-xs font-medium text-emerald-300">
+                  <Check className="w-3 h-3" />
+                  {bestQuizScores[selectedModuleId] !== undefined ? `Quiz ${bestQuizScores[selectedModuleId]}/3` : 'Done'}
+                </span>
+              )}
             </div>
           </div>
 
           <button
             type="button"
-            onClick={() => {
-              setIsGamePickerExpanded(prev => !prev);
-              if (!isGamePickerExpanded) {
-                setTimeout(() => {
-                  const idx = availableModules.findIndex(m => m.id === selectedModuleId);
-                  if (idx >= 0) scrollToCard(idx, false);
-                }, 50);
-              }
-            }}
+            onClick={() => isGamePickerExpanded ? goToStep(activeStep) : setIsGamePickerExpanded(true)}
             className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 border shrink-0 ${
               isGamePickerExpanded
                 ? 'bg-blue-600 text-white border-blue-500'
                 : 'bg-white/[0.04] hover:bg-white/[0.1] text-slate-200 hover:text-white border-white/[0.08]'
             }`}
+            aria-expanded={isGamePickerExpanded}
+            aria-controls={isGamePickerExpanded ? 'solo-game-picker' : undefined}
             title={isGamePickerExpanded ? "Collapse game picker" : "Browse all game simulations and 8 curriculum tiers"}
           >
             <span>Games</span>
@@ -2967,177 +2278,51 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
           </button>
         </div>
 
-        {/* Right: Integrated Step Navigation Tabs */}
-        <div className="flex items-center justify-center gap-0.5 w-full md:w-auto shrink-0 bg-[#090d16] p-1 rounded-xl border border-white/[0.08] overflow-x-auto [&::-webkit-scrollbar]:hidden">
-          {[
-            { num: 1, label: 'Rules' },
-            { num: 2, label: 'Choice' },
-            { num: 3, label: 'Result', locked: !isRoundResolved },
-            { num: 4, label: 'Theory', locked: !isRoundResolved },
-            { num: 5, label: 'Quiz', locked: !isRoundResolved }
-          ].map(s => {
-            const isActive = activeStep === s.num;
+        <nav aria-label="Lesson steps" className="grid grid-cols-5 gap-0.5 w-full lg:w-[27rem] shrink-0 bg-[#090d16] p-1 rounded-xl border border-white/[0.08]">
+          {['Rules', 'Choice', 'Result', 'Theory', 'Quiz'].map((label, i) => {
+            const step = i + 1;
+            const locked = step > 2 && !isRoundResolved;
+            const current = activeStep === step && !isGamePickerExpanded;
             return (
-              <button
-                key={s.num}
-                type="button"
-                onClick={() => {
-                  if (!s.locked) scrollToStep(s.num);
-                }}
-                disabled={s.locked}
-                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 select-none whitespace-nowrap ${
-                  isActive
-                    ? 'bg-blue-600 text-white'
-                    : s.locked
-                    ? 'text-slate-600 cursor-not-allowed'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] cursor-pointer'
-                }`}
-                title={s.locked ? 'Locked until round decision is submitted' : `Switch to Step ${s.num}`}
-              >
-                <span className="font-mono text-[11px] opacity-80">{s.num}</span>
-                <span className="hidden sm:inline">{s.label}</span>
-                {s.locked && <Lock className="w-3 h-3 text-slate-600" />}
+              <button key={label} type="button" onClick={() => goToStep(step)}
+                disabled={locked} aria-current={current ? 'step' : undefined}
+                aria-label={`Step ${step}, ${label}`}
+                title={locked ? 'Make a choice first' : label}
+                className={`flex items-center justify-center gap-1.5 min-w-0 min-h-10 px-0.5 rounded-lg font-semibold text-[11px] min-[370px]:text-xs transition-colors ${current
+                  ? 'bg-blue-600 text-white' : locked ? 'text-slate-500 cursor-not-allowed' : 'text-slate-200 hover:bg-white/10 cursor-pointer'}`}>
+                <span aria-hidden="true" className="hidden sm:inline text-[11px] font-mono opacity-80">{step}</span>
+                {label}
               </button>
             );
           })}
-        </div>
+        </nav>
       </div>
 
       {/* Expanded Game Selection Carousel (only when isGamePickerExpanded is true) */}
       {isGamePickerExpanded && (
         /* Expanded Game Selection Carousel */
-        <div className="space-y-4 bg-[#111827] p-4 sm:p-5 rounded-2xl border border-white/[0.08]">
+        <div id="solo-game-picker" onKeyDown={event => {
+          if (event.key === 'Escape') goToStep(activeStep);
+        }} className="space-y-4 bg-[#111827] p-3 sm:p-5 rounded-2xl border border-white/[0.08]">
           {/* Expanded Carousel Toolbar with Close Button */}
-          <div className="pb-3 border-b border-white/[0.08] flex items-center justify-between gap-2">
-            {/* Left: Left Arrow + Compact Game Counter & Completed Metadata */}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => handleArrowScroll('left')}
-                disabled={activeCardIndex <= 0}
-                aria-label="Previous game"
-                className={`min-h-[40px] min-w-[40px] w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 border ${
-                  activeCardIndex <= 0
-                    ? 'opacity-30 cursor-not-allowed bg-transparent text-slate-600 border-white/[0.06]'
-                    : 'bg-white/[0.04] hover:bg-white/[0.1] text-white border-white/[0.08]'
-                }`}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              <div className="flex items-center gap-2 truncate text-xs sm:text-sm font-mono tabular-nums">
-                <span className="font-bold text-slate-50 whitespace-nowrap font-sans">
-                  Game {activeCardIndex + 1} of {totalModulesCount}
-                </span>
-                {completedGameIds.length > 0 && (
-                  <>
-                    <span className="text-slate-600 hidden md:inline">·</span>
-                    <span className="hidden md:inline text-emerald-400 font-semibold whitespace-nowrap">
-                      {completedGameIds.length} Completed
-                    </span>
-                  </>
-                )}
-                {masteryStreak > 0 && (
-                  <>
-                    <span className="text-slate-600 hidden sm:inline">·</span>
-                    <span className="hidden sm:inline-flex items-center gap-1 text-amber-400 font-semibold whitespace-nowrap">
-                      <Flame className="w-3.5 h-3.5" />
-                      <span>Streak {masteryStreak}</span>
-                    </span>
-                  </>
-                )}
+          <div className="flex items-center justify-between gap-2">
+            {pickerViewMode === 'carousel' ? (
+              <div className="flex items-center gap-1.5">
+                <button type="button" className="p-2.5 rounded-xl bg-slate-800 disabled:opacity-40"
+                  onClick={() => handleArrowScroll('left')} disabled={activeCardIndex <= 0} aria-label="Previous card">
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <span className="text-sm font-semibold tabular-nums">{activeCardIndex + 1} / {totalModulesCount}</span>
+                <button type="button" className="p-2.5 rounded-xl bg-slate-800 disabled:opacity-40"
+                  onClick={() => handleArrowScroll('right')} disabled={activeCardIndex >= totalModulesCount - 1} aria-label="Next card">
+                  <ChevronRight className="w-5 h-5" />
+                </button>
               </div>
-            </div>
-
-            {/* Right: 7-Dot Window + Right Arrow + Collapse Button */}
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              {/* Dots Indicator: 7-dot sliding window */}
-              <div className="flex items-center gap-0.5 justify-center">
-                {(() => {
-                  const WINDOW_SIZE = 7;
-                  let startDot = Math.max(0, activeCardIndex - Math.floor(WINDOW_SIZE / 2));
-                  let endDot = startDot + WINDOW_SIZE;
-                  if (endDot > totalModulesCount) {
-                    endDot = totalModulesCount;
-                    startDot = Math.max(0, endDot - WINDOW_SIZE);
-                  }
-                  const visibleIndices = Array.from({ length: endDot - startDot }, (_, k) => startDot + k);
-
-                  return (
-                    <>
-                      {startDot > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => scrollToCard(0, true)}
-                          className="text-[10px] text-slate-500 hover:text-white px-1 py-1 cursor-pointer font-mono font-bold"
-                          title="Jump to Game 1"
-                        >
-                          «
-                        </button>
-                      )}
-                      {visibleIndices.map(i => {
-                        const m = availableModules[i];
-                        const isCurrent = i === activeCardIndex;
-                        const isDone = completedGameIds.includes(m.id);
-                        return (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => scrollToCard(i, true)}
-                            aria-label={`Jump to game ${i + 1}: ${m.shortTitle}`}
-                            className="min-h-[36px] min-w-[16px] sm:min-w-[18px] px-0.5 py-1 flex items-center justify-center cursor-pointer"
-                          >
-                            <span
-                              className={`transition-all rounded-full block ${
-                                isCurrent
-                                  ? 'w-5 sm:w-6 h-2 bg-blue-500 shadow-xs'
-                                  : isDone
-                                  ? 'w-2 h-2 bg-emerald-400/80 hover:bg-emerald-300'
-                                  : 'w-2 h-2 bg-slate-700 hover:bg-slate-500'
-                              }`}
-                            />
-                          </button>
-                        );
-                      })}
-                      {endDot < totalModulesCount && (
-                        <button
-                          type="button"
-                          onClick={() => scrollToCard(totalModulesCount - 1, true)}
-                          className="text-[10px] text-slate-500 hover:text-white px-1 py-1 cursor-pointer font-mono font-bold"
-                          title="Jump to Game 20"
-                        >
-                          »
-                        </button>
-                      )}
-                    </>
-                  );
-                })()}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleArrowScroll('right')}
-                disabled={activeCardIndex >= totalModulesCount - 1}
-                aria-label="Next game"
-                className={`min-h-[40px] min-w-[40px] w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 border ${
-                  activeCardIndex >= totalModulesCount - 1
-                    ? 'opacity-30 cursor-not-allowed bg-transparent text-slate-600 border-white/[0.06]'
-                    : 'bg-white/[0.04] hover:bg-white/[0.1] text-white border-white/[0.08]'
-                }`}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsGamePickerExpanded(false)}
-                className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
-                title="Collapse game list"
-              >
-                <ChevronUp className="w-3.5 h-3.5" />
-                <span>Hide</span>
-              </button>
-            </div>
+            ) : <h2 className="text-lg font-bold">Choose a game</h2>}
+            <button type="button" onClick={() => goToStep(activeStep)}
+              className="min-h-10 px-3 flex items-center gap-1 rounded-xl bg-white/5 text-sm font-semibold">
+              <ChevronUp className="w-4 h-4" /> Close
+            </button>
           </div>
 
           {/* View Switcher: 8 Curriculum Tiers vs Horizontal Carousel */}
@@ -3145,6 +2330,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
             <div className="flex items-center gap-1 p-1 rounded-xl bg-[#090d16] border border-white/[0.08]">
               <button
                 type="button"
+                aria-pressed={pickerViewMode === 'tiers'}
                 onClick={() => setPickerViewMode('tiers')}
                 className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-none whitespace-nowrap ${
                   pickerViewMode === 'tiers'
@@ -3157,6 +2343,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
               </button>
               <button
                 type="button"
+                aria-pressed={pickerViewMode === 'carousel'}
                 onClick={() => setPickerViewMode('carousel')}
                 className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer flex-1 sm:flex-none whitespace-nowrap ${
                   pickerViewMode === 'carousel'
@@ -3292,6 +2479,12 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
           {pickerViewMode === 'carousel' && (
           <div
             ref={gameCarouselRef}
+            onKeyDown={event => {
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault();
+                handleArrowScroll(event.key === 'ArrowLeft' ? 'left' : 'right');
+              }
+            }}
             onScroll={handleCarouselScroll}
             onWheel={handleCarouselWheel}
             onMouseDown={handleMouseDown}
@@ -3403,7 +2596,12 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
       )}
 
       {/* Main Game Arena / Debrief Section */}
-      <div ref={arenaRef} className="scroll-mt-4">
+      <div ref={arenaRef} hidden={isGamePickerExpanded} tabIndex={-1} role="region"
+        aria-label={`${activeModule.title}, ${['Rules', 'Choice', 'Result', 'Theory', 'Quiz'][activeStep - 1]}`}
+        className="focus:outline-none scroll-mt-20">
+        {activeStep > 1 && (
+          <p className="min-[480px]:hidden text-sm font-semibold text-sky-300 mb-2 px-1">{activeModule.shortTitle}</p>
+        )}
       {/* If Experiment Finished: Show Theory Debrief */}
       {isExperimentFinished ? (
         <div className="space-y-4">
@@ -3439,368 +2637,67 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
           />
         </div>
       ) : (
-        /* Phone-First Step-By-Step Arena with Horizontal Swipe / Scroll-Snap */
         <div className="space-y-2">
-          {/* Horizontal Swipeable Container with Scroll-Snap */}
-          <div
-            ref={scrollContainerRef}
-            onScroll={handleScroll}
-            className="flex items-start overflow-x-auto snap-x snap-mandatory scroll-smooth w-full touch-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-            style={{ WebkitOverflowScrolling: 'touch' }}
-          >
-            {/* ========================================================================= */}
-            {/* STEP 1: VERBAL STORY & BRIEFING                                           */}
-            {/* ========================================================================= */}
-            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-0.5 sm:px-1 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
-              <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-5 text-slate-100 max-w-4xl lg:max-w-7xl mx-auto">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
-                  <div>
-                    <div className="text-[11px] font-mono font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2 flex-wrap">
-                      <span className="text-sky-400">Game {currentModuleIndex} of {totalModulesCount}</span>
-                      <span>·</span>
-                      <span>Step 1 of 5</span>
-                      {availableModules[activeModuleIndex]?.category && (
-                        <>
-                          <span className="hidden sm:inline">·</span>
-                          <span className="hidden sm:inline text-slate-500">{availableModules[activeModuleIndex]?.category}</span>
-                        </>
-                      )}
-                    </div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-slate-50 tracking-tight mt-1">
-                      {availableModules[activeModuleIndex]?.title}
-                    </h2>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                    {/* Segmented Quick / Full Rules Switcher */}
-                    <div className="flex items-center bg-[#090d16] p-1 rounded-xl border border-white/[0.08]">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          toggleBriefingMode('simple');
-                          setIsFullRulesExpanded(false);
-                        }}
-                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
-                          !isFullRulesExpanded
-                            ? 'bg-blue-600 text-white'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        <span>Quick</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          toggleBriefingMode('expert');
-                          setIsFullRulesExpanded(true);
-                        }}
-                        className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
-                          isFullRulesExpanded
-                            ? 'bg-blue-600 text-white'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        <span>Full Rules</span>
-                      </button>
-                    </div>
-                  </div>
+          <div onTouchStart={startSwipe} onTouchEnd={finishSwipe}
+            onTouchCancel={() => { touchStart.current = null; }} className="w-full min-w-0">
+            {activeStep === 1 && (
+              <section className="bg-[#111827] border border-white/10 rounded-2xl p-4 sm:p-6 space-y-4 text-slate-100 max-w-4xl mx-auto">
+                <div>
+                  <p className="text-sm font-medium text-sky-300">{activeModule.category}</p>
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight">{activeModule.title}</h1>
                 </div>
-
                 {(() => {
                   const quickChips = getGameQuickChips(selectedModuleId);
                   const gameStory = getGameStory(selectedModuleId);
                   const simpleRule = renderSimpleRules(selectedModuleId);
 
                   return (
-                    <div className="space-y-5">
-                      {/* ========================================================================= */}
-                      {/* TOP 3 CHIPS: Your role, Your choices, How you win (Under ~10 words each)   */}
-                      {/* ========================================================================= */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        {/* Chip 1: Your role */}
-                        <div className="bg-[#090d16]/70 rounded-xl p-4 border border-white/[0.06] flex items-start gap-3">
-                          <span className="p-2 rounded-lg bg-blue-500/10 text-sky-400 shrink-0">
-                            <User className="w-4 h-4" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-sky-400 block mb-0.5">
-                              Your role
-                            </span>
-                            <p className="text-sm sm:text-[15px] font-semibold text-slate-100 leading-snug">
-                              {quickChips.role}
-                            </p>
+                    <div className="space-y-4">
+                      <dl className="grid gap-3 sm:grid-cols-3 sm:gap-5 border-y border-white/10 py-4">
+                        {[
+                          { label: 'Your role', Icon: User, tone: 'text-sky-300', text: quickChips.role },
+                          { label: 'Your move', Icon: Zap, tone: 'text-emerald-300', text: quickChips.choices },
+                          { label: 'Scoring', Icon: Trophy, tone: 'text-amber-300', text: quickChips.howYouWin },
+                        ].map(({ label, text, tone, Icon }) => (
+                          <div key={label}>
+                            <dt className={`flex items-center gap-1.5 text-sm font-semibold ${tone}`}>
+                              <Icon className="w-4 h-4" />{label}
+                            </dt>
+                            <dd className="mt-0.5 text-sm sm:text-base text-slate-100 leading-snug">{text}</dd>
                           </div>
+                        ))}
+                      </dl>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-5">
+                        <div className="min-w-0 sm:flex-1">
+                          <label className="flex items-center gap-3">
+                            <span className="text-sm font-medium text-slate-300">Opponent</span>
+                            {history.length === 0 && centipedeNode === 1 && !isBotThinking ? (
+                              <select value={activeBot.id} onChange={e => setSelectedBotId(e.target.value)}
+                                className="min-h-11 min-w-0 flex-1 bg-slate-950 rounded-lg px-2 text-sm text-white border border-slate-700">
+                                {activeGameBots.map(bot => <option key={bot.id} value={bot.id}>{bot.avatar} {bot.name.split(' (')[0]}</option>)}
+                              </select>
+                            ) : <span className="font-semibold">{activeBot.avatar} {activeBot.name}</span>}
+                          </label>
                         </div>
-
-                        {/* Chip 2: Your choices */}
-                        <div className="bg-[#090d16]/70 rounded-xl p-4 border border-white/[0.06] flex items-start gap-3">
-                          <span className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 shrink-0">
-                            <Zap className="w-4 h-4" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-emerald-400 block mb-0.5">
-                              Your choices
-                            </span>
-                            <p className="text-sm sm:text-[15px] font-semibold text-slate-100 leading-snug">
-                              {quickChips.choices}
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Chip 3: How you win */}
-                        <div className="bg-[#090d16]/70 rounded-xl p-4 border border-white/[0.06] flex items-start gap-3">
-                          <span className="p-2 rounded-lg bg-amber-500/10 text-amber-400 shrink-0">
-                            <Trophy className="w-4 h-4" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-amber-400 block mb-0.5">
-                              How you win
-                            </span>
-                            <p className="text-sm sm:text-[15px] font-semibold text-slate-100 leading-snug">
-                              {quickChips.howYouWin}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* ========================================================================= */}
-                      {/* OPPONENT STRIP & DIRECT CTA BUTTON                                         */}
-                      {/* ========================================================================= */}
-                      <div className="pt-4 border-t border-white/[0.08] space-y-3.5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          {/* Active Opponent Info */}
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <span className="text-2xl sm:text-3xl p-1.5 sm:p-2 rounded-xl bg-slate-900 border border-slate-800 shrink-0">
-                              {activeBot.avatar}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wider flex items-center gap-1.5 flex-wrap">
-                                <span>🤝 Counterpart / Opponent</span>
-                                <span className="text-slate-500 font-normal">({gameStory.counterpartRole})</span>
-                              </div>
-                              <div className="text-sm sm:text-base font-black text-white flex items-baseline gap-1.5 flex-wrap">
-                                <span className="break-words">{activeBot.name}</span>
-                                <span className={`text-xs font-bold ${activeBot.color}`}>· {activeBot.title}</span>
-                              </div>
-                              <div className="text-xs text-amber-300/90 italic break-words">
-                                "{activeBot.tagline}"
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Opponent Intel & Switcher Controls */}
-                          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-                            {/* Strategy Intel Hover/Tap Trigger */}
-                            <div className="relative shrink-0" ref={botIntelRef}>
-                              <button
-                                type="button"
-                                onClick={() => setIsBotIntelOpen(prev => !prev)}
-                                onMouseEnter={() => setIsBotIntelOpen(true)}
-                                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/50 ${
-                                  isBotIntelOpen
-                                    ? 'bg-blue-600 text-white border-blue-400 shadow-sm'
-                                    : 'bg-blue-950/70 hover:bg-blue-900/80 text-blue-300 hover:text-white border-blue-800/70'
-                                }`}
-                                aria-expanded={isBotIntelOpen}
-                                aria-label="View opponent strategy intelligence"
-                                title="Preview opponent strategy intelligence"
-                              >
-                                <span>ⓘ</span>
-                                <span>Intel</span>
-                              </button>
-
-                              {/* Strategy Intel Popover */}
-                              {isBotIntelOpen && (
-                                <div
-                                  onMouseLeave={() => setIsBotIntelOpen(false)}
-                                  className="absolute right-0 top-full mt-2 z-50 w-72 sm:w-80 max-w-[calc(100vw-2.5rem)] p-3.5 bg-slate-900/98 backdrop-blur-md border border-blue-500/50 rounded-2xl shadow-2xl shadow-black/90 space-y-2.5 animate-in fade-in slide-in-from-top-2 duration-150"
-                                >
-                                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <span className="text-xl p-1 bg-slate-950 rounded-lg border border-slate-800 shrink-0">
-                                        {activeBot.avatar}
-                                      </span>
-                                      <div className="min-w-0">
-                                        <div className="text-xs font-bold text-white truncate">
-                                          {activeBot.name}
-                                        </div>
-                                        <div className={`text-[10px] font-medium truncate ${activeBot.color}`}>
-                                          {activeBot.title}
-                                        </div>
-                                      </div>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => setIsBotIntelOpen(false)}
-                                      className="text-slate-400 hover:text-slate-200 text-xs px-1.5 py-0.5 rounded cursor-pointer"
-                                      aria-label="Close intel popover"
-                                    >
-                                      ✕
-                                    </button>
-                                  </div>
-
-                                  <div className="space-y-1.5 text-xs">
-                                    <div className="text-[10px] font-mono text-blue-400 uppercase tracking-wider font-bold">
-                                      Strategy Heuristic:
-                                    </div>
-                                    <p className="text-slate-200 leading-relaxed font-normal bg-slate-950/80 p-2.5 rounded-xl border border-slate-800/80">
-                                      {getBotStrategySummary(activeBot)}
-                                    </p>
-                                  </div>
-
-                                  {activeBot.gauges && activeBot.gauges.length > 0 && (
-                                    <div className="space-y-1 pt-1 border-t border-slate-800/80">
-                                      <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wider font-bold">
-                                        Behavioral Traits:
-                                      </div>
-                                      <div className="grid grid-cols-2 gap-1.5">
-                                        {activeBot.gauges.slice(0, 2).map((gauge, gIdx) => (
-                                          <div key={gIdx} className="bg-slate-950/60 p-1.5 rounded-lg border border-slate-800 text-[11px] flex items-center justify-between">
-                                            <span className="text-slate-400 truncate">{gauge.label}</span>
-                                            <span className={`font-mono font-bold ${gauge.color}`}>{gauge.value}%</span>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  <div className="text-[11px] text-amber-300/90 italic bg-amber-950/20 p-2 rounded-xl border border-amber-900/30">
-                                    "{activeBot.tagline}"
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Bot Switcher Trigger */}
-                            {activeGameBots.length > 1 && (
-                              <div className="relative shrink-0" ref={simpleBotPickerRef}>
-                                <button
-                                  type="button"
-                                  onClick={() => setIsSimpleBotPickerOpen(prev => !prev)}
-                                  className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 active:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 flex items-center gap-1.5 cursor-pointer shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/50"
-                                  aria-expanded={isSimpleBotPickerOpen}
-                                  aria-label="Change opponent bot"
-                                >
-                                  <span>🤖</span>
-                                  <span>Change</span>
-                                  <span className={`transition-transform duration-200 text-[10px] text-slate-400 ${isSimpleBotPickerOpen ? 'rotate-180' : ''}`}>▼</span>
-                                </button>
-
-                                {/* Dropdown Menu */}
-                                {isSimpleBotPickerOpen && (
-                                  <div className="absolute right-0 top-full mt-2 z-40 w-72 max-w-[calc(100vw-2.5rem)] p-2.5 bg-slate-900/98 backdrop-blur-md border border-slate-700 rounded-2xl shadow-2xl shadow-black/90 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-150">
-                                    <div className="px-2 py-1 text-[11px] font-mono text-slate-400 uppercase tracking-wider flex items-center justify-between border-b border-slate-800 pb-1.5">
-                                      <span>Choose Opponent ({activeGameBots.length})</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => setIsSimpleBotPickerOpen(false)}
-                                        className="text-slate-400 hover:text-slate-200 text-xs px-1 cursor-pointer"
-                                        aria-label="Close"
-                                      >
-                                        ✕
-                                      </button>
-                                    </div>
-                                    <div className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
-                                      {activeGameBots.map(b => {
-                                        const isSelected = activeBot.id === b.id;
-                                        return (
-                                          <button
-                                            key={b.id}
-                                            type="button"
-                                            onClick={() => {
-                                              setSelectedBotId(b.id);
-                                              setIsSimpleBotPickerOpen(false);
-                                            }}
-                                            className={`w-full min-h-[44px] p-2 rounded-xl text-left cursor-pointer transition-all flex items-center gap-2 border ${
-                                              isSelected
-                                                ? `${b.badgeBg} ${b.badgeBorder} border-blue-500 ring-1 ring-blue-400/50 text-white font-semibold shadow-md`
-                                                : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:bg-slate-800 hover:text-white hover:border-slate-700'
-                                            }`}
-                                          >
-                                            <span className="text-xl shrink-0">{b.avatar}</span>
-                                            <div className="min-w-0 flex-1">
-                                              <div className="text-xs font-bold text-white flex items-center gap-1.5 truncate">
-                                                <span className="truncate">{b.name}</span>
-                                                {isSelected && (
-                                                  <span className="text-[9px] bg-blue-500 text-white font-black px-1.5 py-0.2 rounded-full shrink-0">
-                                                    Active
-                                                  </span>
-                                                )}
-                                              </div>
-                                              <div className={`text-[10px] font-medium truncate ${b.color}`}>
-                                                {b.title}
-                                              </div>
-                                            </div>
-                                            {isSelected && (
-                                              <span className="text-emerald-400 text-xs font-black shrink-0">✓</span>
-                                            )}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Primary Big Action Button */}
-                        <button
-                          type="button"
-                          onClick={() => scrollToStep(2)}
-                          className="w-full min-h-[56px] py-3.5 px-5 text-base sm:text-lg font-black bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white rounded-2xl shadow-xl shadow-blue-950/60 flex items-center justify-center gap-2 cursor-pointer transition-all ring-1 ring-blue-400/40"
-                        >
-                          <span>Got it! Enter Scenario & Make Your Choice (Step 2) →</span>
+                        <button type="button" onClick={() => goToStep(isRoundResolved ? 3 : 2)}
+                          className="sm:w-2/5 min-h-12 flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-white">
+                          {isRoundResolved ? 'View result' : 'Make your choice'} <ArrowRight className="w-4 h-4" />
                         </button>
                       </div>
-
-                      {/* ========================================================================= */}
-                      {/* EXPANDABLE SECTION: 'Background and full rules' (Collapsed by default)     */}
-                      {/* ========================================================================= */}
-                      <div className="rounded-2xl border border-slate-800 bg-slate-950/60 overflow-hidden transition-all">
-                        {/* Toggle Header Button: Large tap target >= 52px */}
-                        <button
-                          type="button"
+                      <details key={activeBot.id} className="text-sm text-slate-300">
+                        <summary className="cursor-pointer text-sky-300 font-medium py-2">How {activeBot.name.split(' (')[0]} plays</summary>
+                        <p className="leading-relaxed">{getBotStrategySummary(activeBot)}</p>
+                        <ul className="flex gap-3 flex-wrap mt-2">
+                          {activeBot.gauges?.map(gauge => <li key={gauge.label}>{gauge.label} <strong>{gauge.value}%</strong></li>)}
+                        </ul>
+                      </details>
+                      <div className="rounded-xl border border-slate-800 bg-slate-950/50">
+                        <button type="button" aria-expanded={isFullRulesExpanded}
                           onClick={() => setIsFullRulesExpanded(prev => !prev)}
-                          className="w-full min-h-[52px] sm:min-h-[56px] px-4 py-3 bg-slate-950 hover:bg-slate-900 active:bg-slate-900 border-b border-transparent data-[expanded=true]:border-slate-800 flex items-center justify-between gap-3 text-left transition-all cursor-pointer group"
-                          data-expanded={isFullRulesExpanded}
-                          aria-expanded={isFullRulesExpanded}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="text-lg sm:text-xl p-2 rounded-xl bg-slate-900 border border-slate-800 text-blue-400 group-hover:scale-105 transition-transform shrink-0">
-                              📖
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                                <span>Background and full rules</span>
-                                <span className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full ${
-                                  isFullRulesExpanded ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' : 'bg-slate-800 text-slate-400'
-                                }`}>
-                                  {isFullRulesExpanded ? 'Open' : 'Expand'}
-                                </span>
-                              </div>
-                              <div className="text-xs text-slate-400 truncate">
-                                {isFullRulesExpanded
-                                  ? 'Tap to collapse'
-                                  : 'Story setup, point-form details, payoff rules & visualizer'}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-xs font-semibold text-blue-400 group-hover:text-blue-300 hidden sm:inline">
-                              {isFullRulesExpanded ? 'Collapse' : 'View full rules'}
-                            </span>
-                            <span className={`w-8 h-8 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 text-xs font-bold transition-transform duration-200 ${
-                              isFullRulesExpanded ? 'rotate-180 bg-blue-600/20 text-blue-400 border-blue-500/30' : ''
-                            }`}>
-                              ▼
-                            </span>
-                          </div>
+                          className="flex w-full items-center justify-between min-h-12 px-4 text-sm font-semibold">
+                          Story, full rules and payoffs
+                          <ChevronDown className={`w-4 h-4 ${isFullRulesExpanded ? 'rotate-180' : ''}`} />
                         </button>
-
-                        {/* Collapsed/Expanded Content */}
                         {isFullRulesExpanded && (
                           <div className="p-4 sm:p-5 space-y-4 animate-in fade-in duration-200 border-t border-slate-800/80">
                             {/* Verbal Story Scenario */}
@@ -3897,6 +2794,9 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                             {/* Interactive Matrix / Sequential Visualizer */}
                             <div className="pt-2">
+                              {[2, 5, 9, 11, 12, 14, 21, 22, 23, 25, 26, 27].includes(selectedModuleId) && (
+                                <p className="mb-2 text-sm text-slate-300">Worked example. Your opponent’s actual move appears after you confirm.</p>
+                              )}
                               {[1, 3, 4, 6, 13, 15, 17, 18].includes(selectedModuleId) ? (
                                 <InteractiveMatrixVisualizer
                                   gameId={selectedModuleId}
@@ -3907,10 +2807,9 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                               ) : (
                                 <SequentialVisualizer
                                   gameId={selectedModuleId}
-                                  botName={activeBot.name}
+                                  botName="Example opponent"
                                   botAvatar={activeBot.avatar}
                                   studentValuation={studentValuation}
-                                  botValuation={botValuation}
                                   ultimatumOffer={ultimatumOffer}
                                   trustInvestment={trustInvestment}
                                   auctionBid={selectedModuleId === 8 ? fpAuctionBid : auctionBid}
@@ -3924,22 +2823,13 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                                   signalingType={signalingType}
                                   signalingChoice={signalingChoice}
                                   cournotQuantity={cournotQuantity}
-                                  botCournotQuantity={activeBot.id === 'cournot_cartel' ? 22.5 : activeBot.id === 'cournot_aggressive' ? 35 : 30}
                                   hotellingLocation={hotellingLocation}
-                                  botHotellingLocation={activeBot.id === 'hotelling_pier' ? 15 : activeBot.id === 'hotelling_flank' ? (hotellingLocation < 50 ? 80 : 20) : 50}
                                   blottoAllocations={{ a: blottoA, b: blottoB, c: blottoC }}
-                                  botBlottoAllocations={activeBot.id === 'blotto_blitz' || activeBot.id === 'blotto_clausewitz' ? { a: 50, b: 50, c: 0 } : activeBot.id === 'blotto_feint' ? { a: 60, b: 0, c: 40 } : { a: 34, b: 33, c: 33 }}
                                   cvBid={cvBid}
-                                  botCvBid={activeBot.id === 'cv_naive' ? cvBotSignal : activeBot.id === 'cv_hubris' ? cvBotSignal + 2 : Math.max(10, cvBotSignal - 6)}
-                                  cvTrueValue={cvTrueValue}
                                   cvPlayerSignal={cvPlayerSignal}
-                                  cvBotSignal={cvBotSignal}
                                   dollarBid={dollarBid}
-                                  botDollarBid={activeBot.id === 'dollar_escalator' ? Math.min(2.0, dollarBid + 0.1) : 0.5}
                                   travelerClaim={travelerClaim}
-                                  botTravelerClaim={activeBot.id === 'traveler_undercutter' ? 98 : activeBot.id === 'traveler_rational' ? 2 : 100}
                                   fisheryEffort={fisheryEffort}
-                                  botFisheryEffort={activeBot.id === 'fishery_industrialist' ? 8 : activeBot.id === 'fishery_steward' ? 3 : 4}
                                   lemonPrice={lemonPrice}
                                 />
                               )}
@@ -3949,10 +2839,10 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             <div className="pt-2">
                               <button
                                 type="button"
-                                onClick={() => scrollToStep(2)}
+                              onClick={() => goToStep(isRoundResolved ? 3 : 2)}
                                 className="w-full min-h-[52px] sm:min-h-[56px] py-3 px-5 text-base sm:text-lg font-black bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white rounded-2xl shadow-lg shadow-blue-950/50 flex items-center justify-center gap-2 cursor-pointer transition-all"
                               >
-                                <span>Continue to Decision Console (Step 2) →</span>
+                              {isRoundResolved ? 'View result' : 'Make your choice'}
                               </button>
                             </div>
                           </div>
@@ -3961,172 +2851,34 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                     </div>
                   );
                 })()}
-              </div>
-            </div>
+              </section>
+            )}
 
-            {/* ========================================================================= */}
-            {/* STEP 2: MAKE YOUR CHOICE (DECISION CONSOLE)                                */}
-            {/* ========================================================================= */}
-            <div
-              className="w-full min-w-full shrink-0 snap-center snap-always px-1 sm:px-2 lg:!pb-0"
-              style={{
-                paddingBottom: activeStep === 2 && !isRoundResolved && !isGamePickerExpanded ? `${mobileDockHeight + 12}px` : undefined
-              }}
-            >
-              <div className={`bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 ${activeStep === 2 && !isRoundResolved ? 'pb-2 sm:pb-6' : ''} space-y-5 text-slate-100 max-w-4xl lg:max-w-7xl mx-auto`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.08] pb-4">
-                  <div>
-                    <span className="text-[11px] font-mono font-semibold text-sky-400 uppercase tracking-wider block">
-                      {selectedModuleId === 20
-                        ? `Node ${centipedeNode} of 6 Chain · Step 2 of 5`
-                        : totalRounds > 1
-                        ? `Round ${currentRound} of ${totalRounds} · Step 2 of 5`
-                        : `Single-Round Decision · Step 2 of 5`}
-                    </span>
-                    <h2 className="text-xl sm:text-2xl font-bold text-slate-50 tracking-tight mt-0.5">
-                      {selectedModuleId === 20
-                        ? `Submit Node ${centipedeNode} Decision`
-                        : totalRounds > 1
-                        ? `Submit Round ${currentRound} Decision`
-                        : `Submit Your Decision`}
-                    </h2>
-                  </div>
-
-                  {/* Progress dots (only for multi-round games) */}
-                  {totalRounds > 1 && (
-                    <div className="flex items-center gap-1.5 self-start sm:self-auto">
-                      {Array.from({ length: totalRounds }).map((_, idx) => {
-                        const r = idx + 1;
-                        const isDone = r < currentRound || (r === currentRound && isRoundResolved);
-                        const isCurrent = r === currentRound && !isRoundResolved;
-                        return (
-                          <div
-                            key={r}
-                            className={`h-2.5 rounded-full transition-all ${
-                              isDone ? 'w-6 bg-blue-500' : isCurrent ? 'w-8 bg-amber-400 animate-pulse' : 'w-4 bg-slate-800'
-                            }`}
-                          />
-                        );
-                      })}
-                    </div>
-                  )}
+            {activeStep === 2 && (isRoundResolved ? (
+              <section className="mx-auto max-w-xl bg-[#111827] rounded-2xl border border-white/10 p-5 sm:p-7 space-y-4">
+                <h2 className="text-xl font-bold">Choice recorded</h2>
+                <p className="text-slate-300">You chose <strong className="text-white">{formatMove(lastRoundResult?.playerAction)}</strong> against {activeBot.name}.</p>
+                <button type="button" onClick={() => goToStep(3)}
+                  className="min-h-12 w-full rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-white">View result</button>
+              </section>
+            ) : (
+              <section className="mx-auto max-w-4xl min-w-0 bg-[#111827] border border-white/10 rounded-2xl p-3 sm:p-6 space-y-4">
+                <div className="flex flex-wrap gap-2 items-center justify-between">
+                  <h2 className="text-xl font-bold">{selectedModuleId === 20
+                    ? `Your turn · ${centipedeNode} of 6`
+                    : totalRounds > 1 ? `Round ${currentRound} of ${totalRounds}` : 'Your choice'}</h2>
+                  <span className="text-sm text-slate-300">vs. {activeBot.avatar} {activeBot.name.split(' (')[0]}</span>
                 </div>
-
-                {/* Desktop Cockpit Grid (Zero-Scroll on Desktop, Natural Touch Flow on Mobile) */}
-                <div className="lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start space-y-4 lg:space-y-0">
-                  {/* LEFT COLUMN: Bot Opponent Intelligence & Quick Rules Context */}
-                  <div className="lg:col-span-5 space-y-3.5">
-                    {/* Bot Thought Stream & Opponent Identity Card */}
-                    <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 shadow-md space-y-3">
-                      <div className="flex items-center justify-between pb-2 border-b border-slate-900">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="text-2xl p-1.5 rounded-xl bg-slate-900 border border-slate-800 shrink-0">
-                            {activeBot.avatar}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-black text-white break-words">{activeBot.name}</span>
-                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-blue-950/80 text-blue-300 border border-blue-800/80 shrink-0">
-                                Opponent
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-400 break-words mt-0.5">{activeBot.tagline}</div>
-                          </div>
-                        </div>
-                        <span className="text-xs font-mono text-emerald-400 flex items-center gap-1.5 shrink-0 bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-800/50">
-                          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping"></span>
-                          Live
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-[11px] font-bold text-blue-400 uppercase tracking-wider block mb-1">
-                          💭 Anticipation Stream
-                        </span>
-                        <p className="text-sm sm:text-base text-slate-200 italic leading-relaxed">
-                          "{activeBot.getAnticipationThought(
-                            currentRound,
-                            history.map(h => ({
-                              round: h.round,
-                              playerAction: h.playerAction,
-                              botAction: h.botAction,
-                              playerPayoff: h.playerPayoff,
-                              botPayoff: h.botPayoff,
-                              playerValuation: h.playerValuation,
-                              botValuation: h.botValuation
-                            }))
-                          )}"
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Quick Rules & Objective Reference Card */}
-                    <div className="bg-slate-950/80 p-4 rounded-2xl border border-slate-800/80 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                          <span>🎯</span> Quick Rules & Context
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => scrollToStep(1)}
-                          className="text-xs font-bold text-blue-400 hover:text-blue-300 hover:underline cursor-pointer"
-                        >
-                          Full Rules →
-                        </button>
-                      </div>
-                      <div className="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
-                        <p>
-                          <strong className="text-white">Goal: </strong>
-                          {activeModule?.description || "Select your best strategic action to maximize your points."}
-                        </p>
-                        <div className="text-[11px] text-slate-400 pt-1.5 border-t border-slate-900 flex items-center justify-between">
-                          <span>Type: <strong className="text-slate-200">{totalRounds > 1 ? `Repeated (${totalRounds} Rounds)` : 'One-Shot Match'}</strong></span>
-                          <span>Difficulty: <strong className="text-slate-200">{activeModule?.difficulty}</strong></span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* RIGHT COLUMN: Expert Toggle, Action Cards, Payoff Matrix, and Primary Confirm Button */}
-                  <div className={`lg:col-span-7 ${!showExpertMatrix && !isBotThinking ? 'hidden lg:block' : ''} ${showExpertMatrix ? 'space-y-3.5' : 'space-y-0 lg:space-y-3.5'}`}>
-
-                  {/* Single Compact Payoff Matrix Switch (Aligned Inline with Action Title - on mobile shown only when matrix is active) */}
-                  <div className={`items-center justify-between gap-2 pb-0.5 ${showExpertMatrix ? 'flex' : 'hidden lg:flex'}`}>
-                    <div className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                      <span>Select your strategic action:</span>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 bg-slate-950 px-2.5 py-1 rounded-xl border border-slate-800">
-                      <span className="text-xs font-semibold text-slate-300">
-                        {showExpertMatrix ? '📐 Full Matrix' : '⚡ Simple View'}
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={showExpertMatrix}
-                        onClick={() => setShowExpertMatrix(prev => !prev)}
-                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                          showExpertMatrix ? 'bg-indigo-600' : 'bg-slate-700'
-                        }`}
-                        title={showExpertMatrix ? 'Switch to simplified decision view' : 'Reveal full payoff matrix'}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                            showExpertMatrix ? 'translate-x-4' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-
-                {/* Interactive Controls per Game (Desktop Cockpit View - On Mobile, anchored in bottom Action Dock) */}
-                <div className="space-y-4 hidden lg:block">
+                <p className="text-sm text-slate-200">{getGameQuickChips(selectedModuleId).choices}</p>
+                <fieldset className="space-y-4 min-w-0" disabled={isBotThinking}>
+                  <legend className="sr-only">{activeModule.title} actions</legend>
                   {/* Module 1 & 6: Prisoner's Dilemma */}
                   {(selectedModuleId === 1 || selectedModuleId === 6) && (
                     <div className="space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={pdChoice === 'Cooperate'}
                           onClick={() => setPdChoice('Cooperate')}
                           className={`min-h-[72px] sm:min-h-[80px] p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             pdChoice === 'Cooperate'
@@ -4139,11 +2891,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             <div>
                               <div className="font-black text-lg sm:text-xl text-white">Cooperate</div>
                               <div className="text-xs sm:text-sm text-emerald-300 font-bold mt-0.5">
-                                {selectedModuleId === 6 ? '+$2.00 if both coop · $0.00 if bot defects' : '+2 pts if both coop · 0 pts if bot defects'}
-                              </div>
-                              <div className="text-[11px] text-emerald-400/70 font-medium mt-0.5">
-                                Mutual win if trusted · Sucker's payoff if betrayed
-                              </div>
+                            {selectedModuleId === 6 ? 'Earn $2 if both cooperate, $0 if the bot defects.' : 'Stay silent. Earn 2 points if both stay silent, 0 if the bot confesses.'}
+                          </div>
                             </div>
                           </div>
                           {pdChoice === 'Cooperate' && <span className="text-emerald-400 font-bold text-sm shrink-0">✓ Selected</span>}
@@ -4151,6 +2900,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={pdChoice === 'Defect'}
                           onClick={() => setPdChoice('Defect')}
                           className={`min-h-[72px] sm:min-h-[80px] p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             pdChoice === 'Defect'
@@ -4163,11 +2913,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             <div>
                               <div className="font-black text-lg sm:text-xl text-white">Defect</div>
                               <div className="text-xs sm:text-sm text-rose-300 font-bold mt-0.5">
-                                {selectedModuleId === 6 ? '+$3.00 if bot coops · +$1.00 if both defect' : '+3 pts if bot coops · +1 pt if both defect'}
-                              </div>
-                              <div className="text-[11px] text-rose-400/70 font-medium mt-0.5">
-                                Dominant choice (+1 pt higher against any bot move)
-                              </div>
+                            {selectedModuleId === 6 ? 'Earn $3 if the bot cooperates, $1 if both defect.' : 'Confess. Earn 3 points if the bot stays silent, 1 if both confess.'}
+                          </div>
                             </div>
                           </div>
                           {pdChoice === 'Defect' && <span className="text-rose-400 font-bold text-sm shrink-0">✓ Selected</span>}
@@ -4183,6 +2930,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={stagChoice === 'Stag'}
                           onClick={() => setStagChoice('Stag')}
                           className={`min-h-[72px] sm:min-h-[80px] p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             stagChoice === 'Stag'
@@ -4207,6 +2955,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={stagChoice === 'Hare'}
                           onClick={() => setStagChoice('Hare')}
                           className={`min-h-[72px] sm:min-h-[80px] p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             stagChoice === 'Hare'
@@ -4239,6 +2988,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={hawkChoice === 'Dove'}
                           onClick={() => setHawkChoice('Dove')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             hawkChoice === 'Dove'
@@ -4258,6 +3008,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={hawkChoice === 'Hawk'}
                           onClick={() => setHawkChoice('Hawk')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             hawkChoice === 'Hawk'
@@ -4285,6 +3036,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={battleChoice === 'Opera'}
                           onClick={() => setBattleChoice('Opera')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             battleChoice === 'Opera'
@@ -4309,6 +3061,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={battleChoice === 'Football'}
                           onClick={() => setBattleChoice('Football')}
                           className={`min-h-[72px] sm:min-h-[80px] p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             battleChoice === 'Football'
@@ -4341,6 +3094,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={penniesChoice === 'Heads'}
                           onClick={() => setPenniesChoice('Heads')}
                           className={`min-h-[72px] sm:min-h-[80px] p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             penniesChoice === 'Heads'
@@ -4365,6 +3119,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={penniesChoice === 'Tails'}
                           onClick={() => setPenniesChoice('Tails')}
                           className={`min-h-[72px] sm:min-h-[80px] p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             penniesChoice === 'Tails'
@@ -4393,13 +3148,13 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   {/* Module 20: Centipede Game */}
                   {selectedModuleId === 20 && (
                     <div className="space-y-3">
-                      <div className="text-base font-bold text-white">Your turn at Node {centipedeNode}:</div>
                       <p className="rounded-xl border border-sky-800/60 bg-sky-950/30 p-3 text-sm text-sky-100 leading-relaxed">
                         <strong>Why these points?</strong> A sponsor funds the project you and the bot build together. Each Pass earns 1 point for both players and hands the next turn to the other player. Take closes the project and gives the taker a 2-point bonus. At Node 1, Take gives you 2 and the bot 0; if you Pass and the bot Takes at Node 2, you get 1 and the bot gets 3.
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={centipedeChoice === 'Pass'}
                           onClick={() => setCentipedeChoice('Pass')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             centipedeChoice === 'Pass'
@@ -4419,6 +3174,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={centipedeChoice === 'Take'}
                           onClick={() => setCentipedeChoice('Take')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             centipedeChoice === 'Take'
@@ -4443,45 +3199,43 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                   {/* Module 14: Bertrand Price Competition */}
                   {selectedModuleId === 14 && renderThumbSlider({
-                    label: "Set Your Product Price ($10 - $50):",
+                    label: "Your price per unit",
                     value: bertrandPrice,
                     min: 10,
                     max: 50,
                     step: 1,
                     unitPrefix: "$",
-                    unitSuffix: ".00",
                     benchmarks: [
-                      { label: "$10 (MC)", val: 10 },
+                      { label: "$10 (Cost)", val: 10 },
                       { label: "$25 (Mid)", val: 25 },
                       { label: "$39 (Undercut)", val: 39 },
-                      { label: "$40 (Monopoly)", val: 40 },
+                      { label: "$40", val: 40 },
                       { label: "$50 (Max)", val: 50 }
                     ],
-                    subtext: "💡 Pricing Rule: Undercutting your rival by $1 wins 100% of demand. If both price at cost ($10), profits drop to $0!",
+                    subtext: "The lower price wins all sales. At $10, each sale earns you $0.",
                     onChange: setBertrandPrice
                   })}
 
                   {/* Module 7: Vickrey Auction */}
                   {selectedModuleId === 7 && renderThumbSlider({
-                    label: `Your Sealed Bid (Private Value: $${studentValuation}.00):`,
+                    label: `Your bid · Your value is $${studentValuation}.00`,
                     value: auctionBid,
                     min: 0,
                     max: 12,
                     step: 0.5,
                     unitPrefix: "$",
-                    unitSuffix: ".00",
                     benchmarks: [
                       { label: "$0 (Free)", val: 0 },
                       { label: `True Value ($${studentValuation})`, val: studentValuation },
                       { label: "$12 (Max)", val: 12 }
                     ],
-                    subtext: `💡 Vickrey Rule: Highest bidder wins and pays 2nd-highest bid. Bidding your true value ($${studentValuation}.00) is weakly dominant!`,
+                    subtext: "If you win, you pay the other bid. Bidding your value never earns less than a different bid against the same opponent.",
                     onChange: setAuctionBid
                   })}
 
                   {/* Module 11: Keynesian Beauty Contest */}
                   {selectedModuleId === 11 && renderThumbSlider({
-                    label: "Your Integer Guess (0 to 100):",
+                    label: "Your guess",
                     value: beautyGuess,
                     min: 0,
                     max: 100,
@@ -4494,7 +3248,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       { label: "50 (Level 0)", val: 50 },
                       { label: "100 (Max)", val: 100 }
                     ],
-                    subtext: "💡 Rule: Target is 2/3 of average. Anticipate how many reasoning steps competitors will take!",
+                    subtext: "Aim for two thirds of the average of both guesses.",
                     onChange: setBeautyGuess
                   })}
 
@@ -4502,14 +3256,15 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   {selectedModuleId === 12 && (
                     <div className="space-y-3.5">
                       {/* Theme Toggle Strip */}
-                      <div className="flex items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
+                      <div className="flex flex-wrap gap-2 items-center justify-between bg-slate-950 p-2 rounded-xl border border-slate-800">
                         <span className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider pl-1">
                           Scenario Theme:
                         </span>
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                           <button
                             type="button"
                             onClick={() => setIsFisheryView(true)}
+                            aria-pressed={isFisheryView}
                             className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
                               isFisheryView
                                 ? 'bg-cyan-600 text-white shadow-sm'
@@ -4522,6 +3277,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setIsFisheryView(false)}
+                            aria-pressed={!isFisheryView}
                             className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
                               !isFisheryView
                                 ? 'bg-indigo-600 text-white shadow-sm'
@@ -4607,6 +3363,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={launchChoice === 'Launch'}
                           onClick={() => setLaunchChoice('Launch')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             launchChoice === 'Launch'
@@ -4626,6 +3383,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={launchChoice === 'Wait'}
                           onClick={() => setLaunchChoice('Wait')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             launchChoice === 'Wait'
@@ -4653,6 +3411,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={price2x2Choice === 'High Price'}
                           onClick={() => setPrice2x2Choice('High Price')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             price2x2Choice === 'High Price'
@@ -4672,6 +3431,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={price2x2Choice === 'Low Price'}
                           onClick={() => setPrice2x2Choice('Low Price')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             price2x2Choice === 'Low Price'
@@ -4701,6 +3461,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           <button
                             key={day}
                             type="button"
+                            aria-pressed={timingChoice === day}
                             onClick={() => setTimingChoice(day)}
                             className={`min-h-[64px] p-4 rounded-2xl border-2 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 ${
                               timingChoice === day
@@ -4725,6 +3486,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={deterrenceChoice === 'Commit'}
                           onClick={() => setDeterrenceChoice('Commit')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             deterrenceChoice === 'Commit'
@@ -4744,6 +3506,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={deterrenceChoice === 'Stay Flexible'}
                           onClick={() => setDeterrenceChoice('Stay Flexible')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             deterrenceChoice === 'Stay Flexible'
@@ -4766,38 +3529,37 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                   {/* Module 8: First-Price Sealed-Bid Auction */}
                   {selectedModuleId === 8 && renderThumbSlider({
-                    label: `Your Sealed Bid (Private Value: $${studentValuation}.00):`,
+                    label: `Your bid · Your value is $${studentValuation}.00`,
                     value: fpAuctionBid,
                     min: 0,
                     max: 12,
                     step: 0.5,
                     unitPrefix: "$",
-                    unitSuffix: ".00",
                     benchmarks: [
                       { label: "$0 (Free)", val: 0 },
-                      { label: `Nash ($${(studentValuation / 2).toFixed(1)})`, val: Math.round((studentValuation / 2) * 10) / 10 },
+                      { label: `Half value ($${(studentValuation / 2).toFixed(2)})`, val: studentValuation / 2 },
                       { label: `True Value ($${studentValuation})`, val: studentValuation },
                       { label: "$12 (Max)", val: 12 }
                     ],
-                    subtext: `💡 First-Price Rule: Highest bidder wins and pays their OWN bid! Profit = Valuation - Bid. Shading toward v/2 ($${(studentValuation / 2).toFixed(1)}) balances win odds against profit margin.`,
+                    subtext: "If you win, you pay your bid. A lower bid leaves more profit but can lose the item.",
                     onChange: setFpAuctionBid
                   })}
 
                   {/* Module 9: Split-the-Pie Bargaining (Demand Game with Outside Options) */}
                   {selectedModuleId === 9 && renderThumbSlider({
-                    label: "Demand Your Share from 10 Points:",
+                    label: "Your request",
                     value: pieDemand,
                     min: 0,
                     max: 10,
                     step: 0.5,
-                    displayValue: `${pieDemand.toFixed(1)} pts Demanded (Bot gets ${(10 - pieDemand).toFixed(1)} if compatible)`,
+                    displayValue: `${pieDemand} points`,
                     benchmarks: [
                       { label: "3.5 pts (Accommodating)", val: 3.5 },
                       { label: "5.0 pts (50/50 Focal)", val: 5.0 },
                       { label: "6.5 pts (Firm)", val: 6.5 },
                       { label: "8.0 pts (Aggressive)", val: 8.0 }
                     ],
-                    subtext: "💡 Demand Rule: If Demands sum ≤ 10 pts, both get what they demanded. If Demands sum > 10 pts, negotiations collapse to Outside Options (+1 pt each)!",
+                    subtext: `A deal is possible if the bot asks for at most ${10 - pieDemand}. Otherwise you both get 1 point.`,
                     onChange: setPieDemand
                   })}
 
@@ -4816,16 +3578,15 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           </span>
                         </div>
                         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                          {signalingType === 'High Quality'
-                            ? 'Verification cost: 2 pts (Cost is low because your product easily passes audit). Revenue from Trust: 10 pts.'
-                            : 'Verification cost: 5 pts (Cost is high because falsifying tests is prohibitive). Revenue from Trust: 10 pts.'}
+                            A signal costs {signalingType === 'High Quality' ? 2 : 5} points even if the buyer declines. You earn 10 points before costs if they buy and 3 if they decline.
                         </p>
                       </div>
 
-                      <div className="text-base font-bold text-white">Do you want to send a costly verified warranty signal?</div>
+                      <div className="text-base font-bold text-white">Will you offer a warranty?</div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <button
                           type="button"
+                          aria-pressed={signalingChoice === 'Yes (Costly)'}
                           onClick={() => setSignalingChoice('Yes (Costly)')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             signalingChoice === 'Yes (Costly)'
@@ -4836,9 +3597,9 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           <div className="flex items-center gap-3">
                             <span className="text-3xl">🔬</span>
                             <div>
-                              <div className="font-black text-lg sm:text-xl">Send Costly Signal</div>
+                              <div className="font-black text-lg sm:text-xl">Signal with a warranty</div>
                               <div className="text-xs sm:text-sm text-emerald-300 font-semibold">
-                                Cost: -{signalingType === 'High Quality' ? 2 : 5} pts · Signal authentic quality
+                                Pay {signalingType === 'High Quality' ? 2 : 5} points
                               </div>
                             </div>
                           </div>
@@ -4847,6 +3608,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                         <button
                           type="button"
+                          aria-pressed={signalingChoice === 'No'}
                           onClick={() => setSignalingChoice('No')}
                           className={`min-h-[64px] sm:min-h-[72px] p-4 rounded-2xl border-2 text-left sm:text-center transition-all cursor-pointer flex items-center justify-between sm:justify-center gap-3 ${
                             signalingChoice === 'No'
@@ -4857,9 +3619,9 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           <div className="flex items-center gap-3">
                             <span className="text-3xl">🤐</span>
                             <div>
-                              <div className="font-black text-lg sm:text-xl">No Signal (Free)</div>
+                              <div className="font-black text-lg sm:text-xl">Skip the signal</div>
                               <div className="text-xs sm:text-sm text-amber-300 font-semibold">
-                                Cost: 0 pts · Risk being lumped with lemons
+                                No extra cost
                               </div>
                             </div>
                           </div>
@@ -4871,43 +3633,43 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                   {/* Module 16: Ultimatum Bargaining */}
                   {selectedModuleId === 16 && renderThumbSlider({
-                    label: "Propose Responder Split from $10.00 Pie:",
+                    label: "Your offer",
                     value: ultimatumOffer,
                     min: 0,
                     max: 10,
                     step: 0.5,
-                    displayValue: `$${ultimatumOffer.toFixed(2)} to Bot (You Keep $${(10 - ultimatumOffer).toFixed(2)})`,
+                    displayValue: `$${ultimatumOffer.toFixed(2)}`,
                     benchmarks: [
-                      { label: "$1.00 (SPNE)", val: 1.0 },
-                      { label: "$3.00 (Min Human)", val: 3.0 },
-                      { label: "$5.00 (50/50)", val: 5.0 },
+                      { label: "$0.50", val: 0.50 },
+                      { label: "$3", val: 3 },
+                      { label: "$5 (Equal split)", val: 5 },
                       { label: "$10.00 (All)", val: 10.0 }
                     ],
-                    subtext: "💡 Bargaining Rule: If bot accepts, both get the proposed split. If rejected, both get $0.00!",
+                    subtext: `You keep $${(10 - ultimatumOffer).toFixed(2)} if accepted. A rejection leaves both players with $0.`,
                     onChange: setUltimatumOffer
                   })}
 
                   {/* Module 19: The Trust Game */}
                   {selectedModuleId === 19 && renderThumbSlider({
-                    label: "Points Transferred to Trustee (0 to 10 pts):",
+                    label: "Points you send",
                     value: trustInvestment,
                     min: 0,
                     max: 10,
                     step: 1,
-                    displayValue: `${trustInvestment} pts (Tripled to ${trustInvestment * 3} pts)`,
+                    displayValue: `${trustInvestment} points`,
                     benchmarks: [
-                      { label: "0 pts (SPNE Safe)", val: 0 },
+                      { label: "0 (Keep all)", val: 0 },
                       { label: "3 pts (Test)", val: 3 },
                       { label: "5 pts (Half)", val: 5 },
-                      { label: "10 pts (Social Max 30)", val: 10 }
+                      { label: "10 (Send all)", val: 10 }
                     ],
-                    subtext: `💡 Transferred points triple (3x). You keep ${10 - trustInvestment} pts in your private vault plus whatever the trustee returns.`,
+                    subtext: `You keep ${10 - trustInvestment}. The bot receives ${3 * trustInvestment} and decides how much to return.`,
                     onChange: setTrustInvestment
                   })}
 
                   {/* Module 21: Cournot Duopoly Competition */}
                   {selectedModuleId === 21 && renderThumbSlider({
-                    label: "Choose Production Output (q):",
+                    label: "Your production",
                     value: cournotQuantity,
                     min: 10,
                     max: 45,
@@ -4917,10 +3679,10 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                     benchmarks: [
                       { label: "22.5 (Cartel)", val: 22.5 },
                       { label: "30.0 (Nash)", val: 30.0 },
-                      { label: "33.8 (Defect)", val: 33.8 },
+                      { label: "34 units", val: 34 },
                       { label: "45.0 (Comp)", val: 45.0 }
                     ],
-                    subtext: `💡 Cournot Duopoly Economics: Market demand price is P = max(0, 100 - (q_you + q_bot)) with $10 marginal cost. Symmetrical Nash equilibrium is 30 units each (Market P = $40, Profit = $9.00). Collusive Cartel output is 22.5 units each (Market P = $55, Profit = $10.13). Producing above 30 drives down market price for both sellers.`,
+                    subtext: "Price starts at $100 and falls by $1 for every unit either firm produces. Your cost is $10 per unit. The score displays profit divided by 100.",
                     onChange: setCournotQuantity
                   })}
 
@@ -4976,7 +3738,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           ←
                         </button>
 
-                        <div className="flex-1 relative flex items-center py-2">
+                      <div className="flex-1 min-w-0 relative flex items-center py-2">
                           <input
                             type="range"
                             min={0}
@@ -5192,36 +3954,35 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             <span>📡</span> Seismic Exploration Sonar Report
                           </span>
                           <span className="text-[11px] font-mono text-slate-400">
-                            True Value V ~ Uniform[$20, $80]
+                            True value $30 to $70
                           </span>
                         </div>
                         <div className="p-3 bg-amber-950/40 rounded-xl border border-amber-800/40 flex items-center justify-between">
                           <div>
                             <span className="text-xs text-amber-200/80 block">Your Private Acoustic Signal (Estimate):</span>
                             <span className="font-mono text-2xl sm:text-3xl font-black text-amber-300">
-                              ${cvPlayerSignal.toFixed(2)} / barrel
+                              ${cvPlayerSignal.toFixed(2)}
                             </span>
                           </div>
                           <span className="text-xs font-mono text-slate-300 text-right max-w-[140px]">
-                            Signal noise error: ±$10.00 from true unknown reserve value
+                            This estimate is within $10 of the actual value.
                           </span>
                         </div>
                       </div>
 
                       {renderThumbSlider({
-                        label: "Submit Your Sealed Bid for the Lease:",
+                        label: "Your bid for the lease",
                         value: cvBid,
                         min: 10,
                         max: 90,
                         step: 0.5,
                         unitPrefix: "$",
-                        unitSuffix: ".00",
                         benchmarks: [
-                          { label: `Deep Shade ($${Math.max(10, cvPlayerSignal - 10)})`, val: Math.max(10, cvPlayerSignal - 10) },
-                          { label: `Bayesian ($${Math.max(10, cvPlayerSignal - 6)})`, val: Math.max(10, cvPlayerSignal - 6) },
-                          { label: `Naive ($${cvPlayerSignal})`, val: cvPlayerSignal }
+                          { label: `Signal − $10 ($${Math.max(10, cvPlayerSignal - 10)})`, val: Math.max(10, cvPlayerSignal - 10) },
+                          { label: `Signal − $6 ($${Math.max(10, cvPlayerSignal - 6)})`, val: Math.max(10, cvPlayerSignal - 6) },
+                          { label: `Signal ($${cvPlayerSignal})`, val: cvPlayerSignal },
                         ],
-                        subtext: `💡 The Winner's Curse: In common-value auctions, the highest bidder usually had the most optimistic error! If you bid your signal of $${cvPlayerSignal.toFixed(2)}, winning proves your survey was higher than your rival's, almost guaranteeing a financial loss. Shading downward by at least $6.00 ($${Math.max(10, cvPlayerSignal - 6)}.00) protects your expected margin.`,
+                        subtext: "Your signal is an estimate. The winner pays their own bid and may lose money if the true value is lower.",
                         onChange: setCvBid
                       })}
                     </div>
@@ -5231,20 +3992,20 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   {selectedModuleId === 25 && (
                     <div className="space-y-4">
                       {renderThumbSlider({
-                        label: "Submit Your Bid for the $1.00 Bill ($0.10 to $2.50):",
+                        label: "Your bid for $1",
                         value: dollarBid,
                         min: 0.10,
                         max: 2.50,
                         step: 0.10,
                         unitPrefix: "$",
                         benchmarks: [
-                          { label: "$0.20 (Penny)", val: 0.20 },
+                          { label: "$0.20", val: 0.20 },
                           { label: "$0.60 (Disciplined)", val: 0.60 },
-                          { label: "$1.00 (Break-Even)", val: 1.00 },
+                          { label: "$1 (Prize)", val: 1.00 },
                           { label: "$1.50 (Escalated)", val: 1.50 },
                           { label: "$2.50 (Max Loss)", val: 2.50 }
                         ],
-                        subtext: "💡 Sunk Cost Trap Rule: The highest bidder wins the $1 bill, but BOTH 1st and 2nd place bidders must pay their bids! If rival bids $0.90, folding loses your past bid while bidding $1.00 breaks even. Once bids cross $1.00, bidders escalate to minimize losses.",
+                        subtext: "Both players pay their bids. Even the winner loses money above $1.",
                         onChange: setDollarBid
                       })}
                     </div>
@@ -5254,19 +4015,19 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   {selectedModuleId === 26 && (
                     <div className="space-y-4">
                       {renderThumbSlider({
-                        label: "Write Your Baggage Claim ($2 to $100):",
+                        label: "Your claim",
                         value: travelerClaim,
                         min: 2,
                         max: 100,
                         step: 1,
                         unitPrefix: "$",
                         benchmarks: [
-                          { label: "$2 (Strict SPNE)", val: 2 },
+                          { label: "$2 (Minimum)", val: 2 },
                           { label: "$50 (Mid)", val: 50 },
                           { label: "$98 (Bonus Hunter)", val: 98 },
                           { label: "$100 (Cooperative Max)", val: 100 }
                         ],
-                        subtext: "💡 Basu Reimbursement Rule: Airline reimburses min(claim1, claim2). Lower claim receives a +$2 reward bonus; higher claim receives a -$2 penalty. Iterated elimination of dominated strategies collapses to $2, yet humans coordinate on $98-$100!",
+                        subtext: "The lower claim sets both payments. The lower claimant gets a $2 bonus and the higher claimant loses $2. Equal claims pay the amount claimed.",
                         onChange: setTravelerClaim
                       })}
                     </div>
@@ -5276,7 +4037,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   {selectedModuleId === 27 && (
                     <div className="space-y-4">
                       {renderThumbSlider({
-                        label: "Deploy Trawlers to Ocean Fishery (0 to 10 boats):",
+                        label: "Boats you send",
                         value: fisheryEffort,
                         min: 0,
                         max: 10,
@@ -5289,7 +4050,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           { label: "7 (Intensive)", val: 7 },
                           { label: "10 (Deplete Stock)", val: 10 }
                         ],
-                        subtext: "💡 Bioeconomic Commons Rule: Ocean fish reproduce naturally, but total effort above 12 boats crashes breeding biomass, collapsing catch profit from +3.5 to +1.0 pt/boat. Optimal sustainable quota is 3-4 boats each.",
+                        subtext: "With up to 8 boats in total, each earns 2 points. With 9 to 12, each earns 0.9 points. More than 12 means each boat loses 0.5 points.",
                         onChange: setFisheryEffort
                       })}
                     </div>
@@ -5299,31 +4060,54 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   {selectedModuleId === 28 && (
                     <div className="space-y-4">
                       {renderThumbSlider({
-                        label: "Submit Purchase Offer for Used Car ($1,000 to $9,000):",
+                        label: "Your offer for the car",
                         value: lemonPrice,
                         min: 1000,
                         max: 9000,
                         step: 250,
                         unitPrefix: "$",
                         benchmarks: [
-                          { label: "$2,500 (Lemon Floor)", val: 2500 },
-                          { label: "$5,000 (Average Pool)", val: 5000 },
-                          { label: "$7,500 (Peach Price)", val: 7500 },
-                          { label: "$9,000 (Premium)", val: 9000 }
+                          { label: "$2,500", val: 2500 },
+                          { label: "$5,000", val: 5000 },
+                          { label: "$7,500", val: 7500 },
+                          { label: "$9,000", val: 9000 }
                         ],
-                        subtext: "💡 Akerlof Adverse Selection Rule: Sellers know whether their car is a $2,200 lemon or a $7,500 peach. If you offer less than $7,500, peach owners withdraw from the market, leaving you with only defective lemons!",
+                        subtext: "The seller decides whether to accept. Your score is the value to you minus the accepted price, divided by 100.",
                         onChange: setLemonPrice
                       })}
                     </div>
                   )}
+                </fieldset>
+                <div className="space-y-2">
+                  <button type="button" onClick={handleSubmitRound} disabled={isBotThinking || invalidAllocation}
+                    className="min-h-12 px-3 py-2 w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-300 rounded-xl font-bold text-white">
+                    {isBotThinking ? `${activeBot.name.split(' (')[0]} is deciding…`
+                      : invalidAllocation ? 'Allocate exactly 100 to continue'
+                      : selectedModuleId === 20 ? `Confirm ${centipedeChoice}`
+                      : totalRounds > 1 ? `Confirm round ${currentRound}` : 'Confirm choice'}
+                  </button>
+                  <p role="status" className="text-center text-sm text-sky-200 empty:hidden">
+                    {isBotThinking && currentBotThought}
+                  </p>
+                  <div className="flex items-center flex-wrap gap-2 justify-between">
+                    <button type="button" onClick={() => goToStep(1)}
+                      className="text-sm text-slate-300 hover:text-white min-h-11 px-2">Review rules</button>
+                    <button type="button" onClick={() => setShowExpertMatrix(prev => !prev)} aria-expanded={showExpertMatrix}
+                      className="text-sm text-sky-300 min-h-11 px-2 inline-flex items-center gap-1">
+                      {showExpertMatrix ? 'Hide payoffs' : 'Explore payoffs'}
+                      <ChevronDown className={`w-4 h-4 ${showExpertMatrix ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
                 </div>
-
                 {/* Live Interactive Payoff Matrix / Visualizer for Selected Move (Expert Mode) */}
                 {showExpertMatrix && (
                   <div className="pt-1">
                     <div className="bg-slate-950/90 rounded-2xl border border-indigo-900/50 overflow-hidden shadow-xl shadow-indigo-950/20 animate-in fade-in duration-200">
                       {/* Full Matrix / Visualizer */}
                       <div className="p-3 sm:p-4 bg-slate-950/60">
+                        {[2, 5, 9, 11, 12, 14, 21, 22, 23, 25, 26, 27].includes(selectedModuleId) && (
+                          <p className="mb-2 text-sm text-slate-300">Worked example. Your opponent’s actual move appears after you confirm.</p>
+                        )}
                         {[1, 3, 4, 6, 13, 15, 17, 18].includes(selectedModuleId) ? (
                           <InteractiveMatrixVisualizer
                             gameId={selectedModuleId}
@@ -5335,10 +4119,9 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                         ) : (
                           <SequentialVisualizer
                             gameId={selectedModuleId}
-                            botName={activeBot.name}
+                            botName="Example opponent"
                             botAvatar={activeBot.avatar}
                             studentValuation={studentValuation}
-                            botValuation={botValuation}
                             ultimatumOffer={ultimatumOffer}
                             trustInvestment={trustInvestment}
                             auctionBid={selectedModuleId === 8 ? fpAuctionBid : auctionBid}
@@ -5352,22 +4135,13 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             signalingType={signalingType}
                             signalingChoice={signalingChoice}
                             cournotQuantity={cournotQuantity}
-                            botCournotQuantity={activeBot.id === 'cournot_cartel' ? 22.5 : activeBot.id === 'cournot_aggressive' ? 35 : 30}
                             hotellingLocation={hotellingLocation}
-                            botHotellingLocation={activeBot.id === 'hotelling_pier' ? 15 : activeBot.id === 'hotelling_flank' ? (hotellingLocation < 50 ? 80 : 20) : 50}
                             blottoAllocations={{ a: blottoA, b: blottoB, c: blottoC }}
-                            botBlottoAllocations={activeBot.id === 'blotto_clausewitz' ? { a: 50, b: 50, c: 0 } : activeBot.id === 'blotto_feint' ? { a: 60, b: 0, c: 40 } : { a: 34, b: 33, c: 33 }}
                             cvBid={cvBid}
-                            botCvBid={activeBot.id === 'cv_naive' ? cvBotSignal : activeBot.id === 'cv_hubris' ? cvBotSignal + 2 : Math.max(10, cvBotSignal - 6)}
-                            cvTrueValue={cvTrueValue}
                             cvPlayerSignal={cvPlayerSignal}
-                            cvBotSignal={cvBotSignal}
                             dollarBid={dollarBid}
-                            botDollarBid={activeBot.id === 'dollar_escalator' ? Math.min(2.0, dollarBid + 0.1) : 0.5}
                             travelerClaim={travelerClaim}
-                            botTravelerClaim={activeBot.id === 'traveler_undercutter' ? 98 : activeBot.id === 'traveler_rational' ? 2 : 100}
                             fisheryEffort={fisheryEffort}
-                            botFisheryEffort={activeBot.id === 'fishery_industrialist' ? 8 : activeBot.id === 'fishery_steward' ? 3 : 4}
                             lemonPrice={lemonPrice}
                           />
                         )}
@@ -5376,295 +4150,57 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   </div>
                 )}
 
-                {/* Desktop Animated Thought Bubble (Shown while bot is deciding) */}
-                {isBotThinking && (
-                  <div className="pt-2">
-                    <div className="p-4 sm:p-5 rounded-2xl bg-indigo-950/80 border-2 border-indigo-500/70 shadow-2xl flex items-start gap-3.5 animate-in fade-in zoom-in-95 duration-200">
-                      <div className="relative shrink-0">
-                        <span className="text-3xl p-2 rounded-xl bg-slate-900 border border-slate-700 block">
-                          {activeBot.avatar}
-                        </span>
-                        <span className="absolute -bottom-1 -right-1 text-xs animate-ping">💭</span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className={`text-xs font-black uppercase tracking-wider ${activeBot.color}`}>
-                            {activeBot.name} is deciding...
-                          </span>
-                          <span className="flex gap-1 items-center">
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.3s]"></span>
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.15s]"></span>
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce"></span>
-                          </span>
-                        </div>
-                        <div className="relative bg-slate-900/90 border border-indigo-500/40 rounded-xl p-3 text-sm sm:text-base text-indigo-100 italic font-medium leading-relaxed shadow-inner">
-                          💭 &ldquo;{currentBotThought}&rdquo;
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+              </section>
+            ))}
 
-                {/* Desktop Big Main Confirm Button */}
-                <div className="pt-3 space-y-3 hidden lg:block">
-                  <button
-                    type="button"
-                    disabled={isBotThinking}
-                    onClick={handleSubmitRound}
-                    className={`w-full min-h-[56px] py-4 px-6 text-lg font-black rounded-2xl shadow-xl flex items-center justify-center gap-2.5 transition-all ${
-                      isBotThinking
-                        ? 'bg-indigo-900/80 text-indigo-200 border border-indigo-700/60 cursor-wait'
-                        : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-500 hover:via-indigo-500 hover:to-blue-500 active:from-blue-700 active:to-indigo-700 text-white shadow-blue-950/60 cursor-pointer ring-1 ring-blue-400/40 hover:ring-blue-300 hover:shadow-blue-600/30'
-                    }`}
-                  >
-                    {isBotThinking ? (
-                      <span className="flex items-center gap-2">
-                        <span className="animate-spin text-lg">⏳</span>
-                        <span>{activeBot.name} is analyzing your move...</span>
-                      </span>
-                    ) : (
-                      <>
-                        <span>
-                          {selectedModuleId === 20
-                            ? `Confirm Node ${centipedeNode} Choice (${centipedeChoice})`
-                            : totalRounds > 1
-                            ? `Confirm Round ${currentRound} of ${totalRounds} Decision`
-                            : `Confirm Your Decision`}
-                        </span>
-                        {totalRounds <= 1 && selectedModuleId !== 20 && (
-                          <span className="text-[11px] font-bold uppercase tracking-wider bg-blue-950/80 border border-blue-400/40 text-blue-200 px-2.5 py-0.5 rounded-full hidden sm:inline-block">
-                            One-Off Game
-                          </span>
-                        )}
-                        {totalRounds > 1 && (
-                          <span className="text-[11px] font-bold uppercase tracking-wider bg-blue-950/80 border border-blue-400/40 text-blue-200 px-2 py-0.5 rounded-full hidden sm:inline-block">
-                            R{currentRound}/{totalRounds}
-                          </span>
-                        )}
-                        <span>→</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => scrollToStep(1)}
-                    className="w-full min-h-[48px] py-3 px-6 text-sm sm:text-base font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-2xl border border-slate-700 flex items-center justify-center gap-2 cursor-pointer transition-all"
-                  >
-                    <span>← Review Game Rules & Payoffs (Step 1)</span>
-                  </button>
-                </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* ========================================================================= */}
-            {/* STEP 3: RESULT & KEY TAKEAWAY                                             */}
-            {/* ========================================================================= */}
-            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-0.5 sm:px-1 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
+            {activeStep === 3 && (
               <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-5 text-slate-100 max-w-4xl mx-auto">
-                {!isRoundResolved ? (
-                  /* If round is not yet resolved, show clear prompt to complete choice */
-                  <div className="bg-slate-950/90 rounded-2xl p-6 sm:p-8 border border-slate-800 text-center space-y-4">
-                    <div className="text-4xl">⏳</div>
-                    <h3 className="text-xl sm:text-2xl font-black text-white">
-                      {selectedModuleId === 20
-                        ? `Decision Needed for Node ${centipedeNode}`
-                        : totalRounds > 1
-                        ? `Decision Needed for Round ${currentRound}`
-                        : `Decision Needed for Your Choice`}
-                    </h3>
-                    <p className="text-base sm:text-lg text-slate-200 max-w-md mx-auto leading-relaxed">
-                      {totalRounds > 1
-                        ? "Submit your move in Step 2 to view your round result, payoffs, and strategic takeaway."
-                        : "Submit your move in Step 2 to view your game result, payoffs, and strategic takeaway."}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => scrollToStep(2)}
-                      className="w-full min-h-[56px] py-4 px-6 text-lg font-black bg-blue-600 hover:bg-blue-500 text-white rounded-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <span>Go to Step 2: Make Your Choice →</span>
-                    </button>
-                  </div>
-                ) : (
+                {isRoundResolved && (
                   /* Round Resolved: Result Line + Key Takeaway at top */
                   lastRoundResult && (() => {
                     const matchRounds = history.length;
-                    const playerTotal = Math.round(history.reduce((sum, h) => sum + h.playerPayoff, 0) * 10) / 10;
-                    const botTotal = Math.round(history.reduce((sum, h) => sum + h.botPayoff, 0) * 10) / 10;
-                    const isDollarGame = selectedModuleId === 6 || selectedModuleId === 14 || selectedModuleId === 7 || selectedModuleId === 8 || selectedModuleId === 16 || selectedModuleId === 9 || selectedModuleId === 21 || selectedModuleId === 24;
+                    const playerTotal = playerTotalScore;
+                    const botTotal = botTotalScore;
 
-                    const getScoreCmp = (p: number, b: number, isDollar: boolean = false) => {
-                      const pStr = isDollar ? (p >= 0 ? `$${Number(p.toFixed(2))}` : `-$${Number(Math.abs(p).toFixed(2))}`) : `${p}`;
-                      const bStr = isDollar ? (b >= 0 ? `$${Number(b.toFixed(2))}` : `-$${Number(Math.abs(b).toFixed(2))}`) : `${b}`;
-                      if (p > b) {
-                        return `You outscored the bot ${pStr} to ${bStr}`;
-                      } else if (b > p) {
-                        return `The bot outscored you ${bStr} to ${pStr}`;
-                      } else {
-                        return `You tied with the bot ${pStr} to ${bStr}`;
-                      }
-                    };
+                    const scoreRule = getGameQuickChips(selectedModuleId).howYouWin;
 
-                    const roundScoreCmp = getScoreCmp(lastRoundResult.playerPayoff, lastRoundResult.botPayoff, isDollarGame);
-                    const matchScoreCmp = getScoreCmp(playerTotal, botTotal, isDollarGame);
-
-                    // One plain-language takeaway sentence (strictly 25 words or fewer)
-                    const keyTakeawaySentence = getGameTakeawaySentence(selectedModuleId);
-
-                    // One result line: your points vs bot, over N rounds (signed payoffs, negative points show as '-10 pts')
-                    const resultSentence = selectedModuleId === 1 || matchRounds <= 1 ? (
-                      <>
-                        You scored <strong className="text-white">{formatSignedPayoff(lastRoundResult.playerPayoff, isDollarGame)}</strong> and {activeBot.name} scored <strong className="text-white">{formatSignedPayoff(lastRoundResult.botPayoff, isDollarGame)}</strong> over 1 round — {roundScoreCmp}.
-                      </>
-                    ) : (
-                      <>
-                        You scored <strong className="text-white">{isDollarGame ? `$${playerTotal.toFixed(2)}` : `${playerTotal >= 0 ? playerTotal : `-${Math.abs(playerTotal)}`} ${pluralWord(playerTotal, 'pt', 'pts')}`}</strong> and {activeBot.name} scored <strong className="text-white">{isDollarGame ? `$${botTotal.toFixed(2)}` : `${botTotal >= 0 ? botTotal : `-${Math.abs(botTotal)}`} ${pluralWord(botTotal, 'pt', 'pts')}`}</strong> over {formatUnit(matchRounds, 'round')} — {matchScoreCmp}.
-                      </>
-                    );
-
-                    const counterfactual = computeWhatYouCouldHaveGot(
-                      selectedModuleId,
-                      lastRoundResult.playerAction,
-                      lastRoundResult.botAction,
-                      lastRoundResult.playerPayoff,
-                      {
-                        studentValuation,
-                        botValuation,
-                        activeBotId: activeBot.id,
-                        botName: activeBot.name,
-                        signalingType,
-                        centipedeNode,
-                        cvTrueValue,
-                        cvPlayerSignal,
-                        cvBotSignal,
-                        isDollarGame,
-                        history
-                      }
-                    );
+                  const counterfactual = compareRound(lastRoundResult, history.slice(0, -1));
 
                     return (
                       <div className="space-y-4">
-                        {/* Step 3 Header */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
-                          <div>
-                            <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-wider block">
-                              {totalRounds > 1
-                                ? `Round ${currentRound} of ${totalRounds} Complete · Step 3 of 5`
-                                : `Match Complete · Step 3 of 5`}
-                            </span>
-                            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-0.5">
-                              {totalRounds > 1
-                                ? `Round ${currentRound} Result & Takeaway`
-                                : `Match Result & Takeaway`}
-                            </h2>
-                          </div>
-                          <span className="text-xs font-mono text-slate-400">
-                            {formatUnit(matchRounds, 'Round')} Analyzed
-                          </span>
-                        </div>
-
-                        {/* 1. Exactly one Result Line shown at the very top */}
-                        <div className="bg-slate-950 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-md flex items-start gap-3">
-                          <span className="text-xl sm:text-2xl shrink-0 mt-0.5">📊</span>
-                          <div className="min-w-0 flex-1">
-                            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-0.5">
-                              {totalRounds > 1 ? `Match Standings (${formatUnit(matchRounds, 'Round')}):` : 'Match Result:'}
-                            </span>
-                            <p className="text-base sm:text-lg text-slate-100 font-medium leading-relaxed">
-                              {resultSentence}
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Friendly Mastery Banner right below result (if any) */}
-                        {gameCompletionToast.message && (
-                          <div
-                            className={`p-3.5 sm:p-4 rounded-2xl border flex items-center justify-between gap-3 shadow-md transition-all ${
-                              gameCompletionToast.isBestResponse
-                                ? 'bg-gradient-to-r from-emerald-950/80 to-blue-950/80 border-emerald-500/60 text-white'
-                                : 'bg-gradient-to-r from-amber-950/80 to-slate-900 border-amber-600/60 text-slate-200'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <span className="text-2xl sm:text-3xl shrink-0">
-                                {gameCompletionToast.isBestResponse ? '🔥' : '💡'}
-                              </span>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm sm:text-base font-extrabold tracking-tight leading-snug break-words">
-                                  {gameCompletionToast.message}
-                                </p>
-                                <span className="text-xs text-slate-300 block mt-0.5 leading-snug">
-                                  {gameCompletionToast.isBestResponse
-                                    ? `Theoretical best-response achieved! Current streak: ${masteryStreak}`
-                                    : 'Keep exploring strategies in the What-If Sandbox or next game!'}
-                                </span>
-                              </div>
+                        <h2 className="text-xl sm:text-2xl font-bold text-white">
+                          {totalRounds > 1 ? `Round ${currentRound} of ${totalRounds}` : 'Your result'}
+                        </h2>
+                        <dl className="grid grid-cols-2 gap-2 sm:gap-4">
+                          {[
+                            { label: 'You', move: lastRoundResult.playerAction, points: lastRoundResult.playerPayoff, total: playerTotal },
+                            { label: activeBot.name.split(' (')[0], move: lastRoundResult.botAction, points: lastRoundResult.botPayoff, total: botTotal },
+                          ].map(({ label, move, points, total }) => (
+                            <div key={label} className="min-w-0 break-words rounded-xl p-3 sm:p-4 bg-slate-950 border border-slate-800">
+                              <dt className="font-medium text-sm text-slate-300">{label}</dt>
+                              <dd className="text-xl sm:text-2xl font-bold text-white mt-1 tabular-nums">{formatSignedPayoff(points, isDollarGame)}</dd>
+                              <dd className="text-sm text-sky-200 mt-1">{formatMove(move)}</dd>
+                              {matchRounds > 1 && <dd className="text-sm text-slate-300 mt-2">Total {formatSignedPayoff(total, isDollarGame)}</dd>}
                             </div>
-                            <span className="text-xs font-mono font-bold px-2 py-1 rounded-lg bg-black/40 border border-white/10 shrink-0 self-start sm:self-center">
-                              Streak {masteryStreak}
-                            </span>
-                          </div>
+                          ))}
+                        </dl>
+                        <p className="text-base leading-relaxed text-amber-100">
+                          {scoreRule}
+                        </p>
+                        {currentRound === totalRounds && counterfactual.isBestResponse && counterfactual.comparisonAvailable && (
+                          <p className="text-sm text-emerald-300">Best response · Streak {masteryStreak}</p>
                         )}
-
-                        {/* 2. One Plain-Language Takeaway Sentence of 25 Words or Fewer */}
-                        <div className="p-4 sm:p-5 rounded-2xl bg-amber-950/30 border border-amber-600/40 text-slate-100 flex items-start gap-3 shadow-md">
-                          <span className="text-2xl sm:text-3xl shrink-0 mt-0.5">💡</span>
-                          <div className="min-w-0 flex-1">
-                            <span className="font-black text-amber-300 text-xs sm:text-sm uppercase tracking-wider block mb-1">
-                              Key Takeaway:
-                            </span>
-                            <p className="text-base sm:text-lg text-slate-100 font-semibold leading-relaxed">
-                              <AnnotateGlossaryText text={keyTakeawaySentence} />
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* 3. The Counterfactual Comparison Card */}
-                        {!counterfactual.comparisonAvailable ? (
-                          <div className="rounded-2xl border border-sky-500/40 bg-sky-950/30 p-4 text-sky-100">
-                            <p className="font-bold">Why no alternative score?</p>
-                            <p className="mt-1 text-sm">{counterfactual.takeaway}</p>
-                          </div>
-                        ) : <div
-                          className={`p-4 sm:p-5 rounded-2xl border transition-all shadow-md space-y-3 ${
-                            counterfactual.isBestResponse
-                              ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-100'
-                              : 'bg-amber-950/30 border-amber-500/50 text-amber-100'
-                          }`}
-                        >
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xl sm:text-2xl shrink-0">
-                                {counterfactual.isBestResponse ? '🎯' : '⚖️'}
-                              </span>
-                              <div>
-                                <span className="text-xs sm:text-sm font-mono font-black uppercase tracking-wider text-white block">
-                                  What you got vs. what you could have got
-                                </span>
-                                <span className="text-[11px] text-slate-300 font-medium">
-                                  Compared against {activeBot.name}'s actual action
-                                </span>
-                              </div>
-                            </div>
-                            <span
-                              className={`text-xs font-black px-3 py-1 rounded-full border self-start sm:self-auto shrink-0 ${
-                                counterfactual.isBestResponse
-                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
-                                  : 'bg-amber-500/20 text-amber-300 border-amber-400/50'
-                              }`}
-                            >
-                              {counterfactual.isBestResponse ? '✓ Best Response Played' : '⚡ Alternative Scored More'}
-                            </span>
-                          </div>
-
+                        {counterfactual.comparisonAvailable ? (
+                          <details className="rounded-xl bg-slate-950/70 border border-slate-800 px-4 text-sm text-slate-200">
+                            <summary className="cursor-pointer py-3.5 font-semibold text-sky-300">
+                              {counterfactual.isBestResponse ? 'Why this was a best response' : 'Could another move have earned more?'}
+                            </summary>
+                            <p className="mb-3">{observedMove !== undefined && activeBot.id !== 'credulous_buyer' ? 'Using this opponent’s response rule' : 'Holding the other move fixed for this round'}</p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                             {/* What You Got */}
                             <div className="p-3 sm:p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between min-h-[72px]">
                               <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                                What You Got ({String(lastRoundResult.playerAction)})
+                                Your choice · {formatMove(lastRoundResult.playerAction)}
                               </span>
                               <div className="flex items-baseline gap-2 mt-1">
                                 <span
@@ -5710,74 +4246,41 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             </div>
                           </div>
 
-                          {/* One-Line Plain-Language Takeaway */}
-                          <div
-                            className={`p-3 rounded-xl border flex items-start gap-2.5 text-sm sm:text-base font-semibold leading-snug ${
-                              counterfactual.isBestResponse
-                                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-100'
-                                : 'bg-amber-950/60 border-amber-500/40 text-amber-100'
-                            }`}
-                          >
-                            <span className="shrink-0 text-base sm:text-lg mt-0.5">💬</span>
-                            <p>{counterfactual.takeaway}</p>
-                          </div>
-                        </div>}
+                            <p className="my-3 leading-relaxed">{counterfactual.takeaway}</p>
+                          </details>
+                        ) : <p className="text-sm text-slate-300">{counterfactual.takeaway}</p>}
 
-                        {/* Primary Large Action Buttons */}
-                        <div className="pt-1 space-y-3">
+                        <div className="space-y-2">
                           {currentRound < totalRounds ? (
-                            <button
-                              type="button"
-                              onClick={handleNextRound}
-                              className="w-full min-h-[56px] py-4 px-6 text-lg font-black bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white rounded-2xl shadow-xl shadow-blue-950/60 flex items-center justify-center gap-2 cursor-pointer transition-all ring-1 ring-blue-400/40"
-                            >
-                              <span>Proceed to Next Trial (Round {currentRound + 1} of {totalRounds}) →</span>
+                            <button type="button" onClick={handleNextRound}
+                              className="w-full min-h-12 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-white">
+                              Play round {currentRound + 1} of {totalRounds} →
                             </button>
                           ) : (
-                            <div className="space-y-3">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  markGameCompleted(selectedModuleId);
-                                  resetExperiment(undefined, nextModule.id);
-                                }}
-                                className="w-full min-h-[56px] py-4 px-6 text-lg font-black bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                              >
-                                <span>Proceed to Next Game (#{nextModuleIndex}: {nextModule.shortTitle}) →</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  resetExperiment();
-                                  scrollToStep(2);
-                                }}
-                                className="w-full min-h-[56px] py-4 px-6 text-base sm:text-lg font-bold bg-slate-800 hover:bg-slate-700 text-white rounded-2xl border border-slate-700 flex items-center justify-center gap-2 cursor-pointer transition-all"
-                              >
-                                <span>🔄 Play Again (Same Game)</span>
-                              </button>
-                            </div>
+                            <button type="button" onClick={() => goToStep(4)}
+                              className="w-full min-h-12 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-white">
+                              Explore the theory →
+                            </button>
                           )}
-
-                          {/* Explore Deeper Analysis Button (Step 4) */}
-                          <button
-                            type="button"
-                            onClick={() => scrollToStep(4)}
-                            className="w-full min-h-[56px] py-4 px-6 text-base sm:text-lg font-bold bg-indigo-950/70 hover:bg-indigo-900/80 text-indigo-200 border border-indigo-700/60 rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow"
-                          >
-                            <span>🔍 Explore Deeper Analysis (Step 4) →</span>
-                          </button>
+                          <div className="flex flex-wrap justify-center gap-2">
+                            {currentRound < totalRounds ? (
+                              <button type="button" onClick={() => goToStep(4)} className="min-h-11 text-sm text-sky-300 px-3">Explore the theory</button>
+                            ) : (
+                              <>
+                                <button type="button" onClick={() => { resetExperiment(); goToStep(2); }}
+                                  className="min-h-11 text-sm rounded-xl bg-slate-800 text-slate-100 px-4">Play again</button>
+                                <button type="button" onClick={() => handlePlayGame(nextModule.id)}
+                                  className="min-h-11 px-3 text-sm font-semibold text-sky-300">Next game · {nextModule.shortTitle} →</button>
+                              </>
+                            )}
+                          </div>
                         </div>
 
                         {/* Collapsed 'Go deeper' section in Step 3 keeping all content reachable */}
                         <div className="pt-2">
                           <details className="group bg-slate-950/90 rounded-2xl border border-slate-800 overflow-hidden transition-all shadow-md">
-                            <summary className="min-h-[52px] px-4 sm:px-5 py-3.5 font-bold text-sm sm:text-base text-slate-200 cursor-pointer flex items-center justify-between hover:bg-slate-900 select-none">
-                              <div className="flex items-center gap-2.5">
-                                <span className="text-lg">🔍</span>
-                                <span>Go deeper: Opponent analysis, visualizer & theoretical notes</span>
-                              </div>
-                              <span className="text-slate-400 group-open:rotate-90 transition-transform font-mono text-sm">▸</span>
+                            <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold text-sky-300">
+                              Opponent strategy and payoff details
                             </summary>
                             <div className="p-4 sm:p-5 border-t border-slate-800 space-y-4 bg-slate-900/40">
                               {/* Opponent Bot Strategy Thought Bubble */}
@@ -5824,7 +4327,6 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                                     botName={activeBot.name}
                                     botAvatar={activeBot.avatar}
                                     studentValuation={studentValuation}
-                                    botValuation={botValuation}
                                     ultimatumOffer={ultimatumOffer}
                                     trustInvestment={trustInvestment}
                                     auctionBid={selectedModuleId === 8 ? fpAuctionBid : auctionBid}
@@ -5837,21 +4339,26 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                                     pieDemand={pieDemand}
                                     signalingType={signalingType}
                                     signalingChoice={signalingChoice}
-                                    buyerTrustChoice={lastRoundResult ? (lastRoundResult.botAction === 'Trust' ? 'Trust' : "Don't Trust") : undefined}
                                     cournotQuantity={cournotQuantity}
-                                    botCournotQuantity={activeBot.id === 'cournot_cartel' ? 22.5 : activeBot.id === 'cournot_aggressive' ? 35 : 30}
+                                    botCournotQuantity={lastRoundResult.botNumber}
                                     hotellingLocation={hotellingLocation}
-                                    botHotellingLocation={activeBot.id === 'hotelling_pier' ? 15 : activeBot.id === 'hotelling_flank' ? (hotellingLocation < 50 ? 80 : 20) : 50}
+                                    botHotellingLocation={lastRoundResult.botNumber}
                                     blottoAllocations={{ a: blottoA, b: blottoB, c: blottoC }}
-                                    botBlottoAllocations={activeBot.id === 'blotto_blitz' || activeBot.id === 'blotto_clausewitz' ? { a: 50, b: 50, c: 0 } : activeBot.id === 'blotto_feint' ? { a: 60, b: 0, c: 40 } : { a: 34, b: 33, c: 33 }}
                                     cvBid={cvBid}
-                                    botCvBid={activeBot.id === 'cv_naive' ? cvBotSignal : activeBot.id === 'cv_hubris' ? cvBotSignal + 2 : Math.max(10, cvBotSignal - 6)}
+                                    botCvBid={lastRoundResult.botNumber}
                                     cvTrueValue={cvTrueValue}
                                     cvPlayerSignal={cvPlayerSignal}
                                     cvBotSignal={cvBotSignal}
+                                    dollarBid={dollarBid}
+                                    botDollarBid={lastRoundResult.botNumber}
+                                    travelerClaim={travelerClaim}
+                                    botTravelerClaim={lastRoundResult.botNumber}
+                                    fisheryEffort={fisheryEffort}
+                                    botFisheryEffort={lastRoundResult.botNumber}
+                                    lemonPrice={lemonPrice}
                                     playedOutcome={{
-                                      playerAction: String(lastRoundResult.playerAction),
-                                      botAction: String(lastRoundResult.botAction),
+                                      playerAction: lastRoundResult.playerAction,
+                                      botAction: lastRoundResult.botNumber ?? lastRoundResult.botAction,
                                       playerPayoff: lastRoundResult.playerPayoff,
                                       botPayoff: lastRoundResult.botPayoff
                                     }}
@@ -5866,41 +4373,21 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
 
                                 return (
                                   <div className="bg-slate-950/90 rounded-2xl p-4 sm:p-5 border border-indigo-900/50 shadow-lg space-y-3">
-                                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
-                                      <span className="text-xs font-mono font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
-                                        <span>🧠</span>
-                                        <span>Counterfactual Matchup Intelligence</span>
-                                      </span>
-                                      <span className="text-[11px] font-mono text-slate-400">
-                                        Tested against your move: {String(lastRoundResult.playerAction)}
-                                      </span>
-                                    </div>
+                                    <h3 className="text-base font-bold text-indigo-200">How other bots might reply</h3>
 
                                     <p className="text-xs text-slate-300 leading-relaxed">
-                                      How would your decision of <strong className="text-white">{String(lastRoundResult.playerAction)}</strong> have performed if you had faced the other bot archetypes in this scenario?
+                                      These are sample replies to your choice of <strong className="text-white">{formatMove(lastRoundResult.playerAction)}</strong>. A random bot can reply differently next time.
                                     </p>
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                                       {otherBots.map(bot => {
-                                        const altDecision = bot.decide({
-                                          round: currentRound,
-                                          totalRounds,
-                                          history: history.map(h => ({
-                                            round: h.round,
-                                            playerAction: h.playerAction,
-                                            botAction: h.botAction,
-                                            playerPayoff: h.playerPayoff,
-                                            botPayoff: h.botPayoff,
-                                            playerValuation: h.playerValuation,
-                                            botValuation: h.botValuation
-                                          })),
-                                          botValuation: selectedModuleId === 24 ? cvBotSignal : botValuation,
-                                          studentValuation: selectedModuleId === 24 ? cvPlayerSignal : studentValuation
-                                        });
+                                        const altDecision = selectedModuleId === 20 && centipedeChoice === 'Take'
+                                          ? { action: 'No further move', rationale: 'Your choice ended the project.' }
+                                          : bot.decide(botContext(history.slice(0, -1)));
 
                                         const altActionStr = typeof altDecision.action === 'object'
                                           ? JSON.stringify(altDecision.action)
-                                          : String(altDecision.action);
+                                          : formatMove(altDecision.action);
 
                                         return (
                                           <div key={bot.id} className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between space-y-2">
@@ -5915,11 +4402,11 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                                             </div>
 
                                             <div className="p-2 rounded-lg bg-slate-950/80 border border-slate-800 text-xs space-y-1">
-                                              <div className="flex justify-between items-center text-[11px]">
-                                                <span className="text-slate-400">Would have chosen:</span>
-                                                <span className="font-mono font-bold text-amber-300 truncate max-w-[140px]">{altActionStr}</span>
+                                              <div className="flex flex-wrap gap-1 justify-between items-center text-[11px]">
+                                                <span className="text-slate-400">Sample move</span>
+                                                <span className="font-mono font-bold text-amber-300 break-words">{altActionStr}</span>
                                               </div>
-                                              <div className="text-[10px] text-slate-400 italic line-clamp-2">
+                                              <div className="text-xs text-slate-300">
                                                 "{altDecision.rationale}"
                                               </div>
                                             </div>
@@ -5936,7 +4423,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                                 <div className="bg-slate-950/80 rounded-2xl p-4 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                   <div>
                                     <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-                                      Cumulative Match Standings
+                                      Total after {matchRounds} rounds
                                     </span>
                                     <div className="text-base sm:text-lg font-black text-white font-mono mt-0.5">
                                       <span className="text-emerald-400">You: {isDollarGame ? `$${playerTotal.toFixed(2)}` : `${playerTotal} pts`}</span>
@@ -5949,7 +4436,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                                       ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
                                       : 'bg-slate-900 text-slate-300 border-slate-800'
                                   }`}>
-                                    {playerTotal >= botTotal ? '✓ Leading Match' : 'Bot Ahead'}
+                                    {playerTotal === botTotal ? 'Tied' : playerTotal > botTotal ? 'You lead' : 'Bot leads'}
                                   </span>
                                 </div>
                               )}
@@ -5960,7 +4447,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                                 onClick={() => onOpenWhatIfSandbox && onOpenWhatIfSandbox(selectedModuleId)}
                                 className="w-full min-h-[48px] py-3 px-4 text-sm font-bold bg-blue-950/70 hover:bg-blue-900/80 text-blue-200 border border-blue-700/60 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow"
                               >
-                                <span>∫ Launch What-If Sandbox (Game {currentModuleIndex}: {activeModule.shortTitle}) →</span>
+                                <span>Open {activeModule.shortTitle} in What-If</span>
                               </button>
                             </div>
                           </details>
@@ -5970,36 +4457,19 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   })()
                 )}
               </div>
-            </div>
+            )}
 
-            {/* ========================================================================= */}
-            {/* STEP 4: GO DEEPER (THEORY, BENCHMARKS & MATCH HISTORY)                    */}
-            {/* ========================================================================= */}
-            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-0.5 sm:px-1 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
+            {activeStep === 4 && (
               <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-5 text-slate-100 max-w-4xl mx-auto">
-                {!isRoundResolved ? (
-                  <div className="bg-slate-950/90 rounded-2xl p-6 sm:p-8 border border-slate-800 text-center space-y-4">
-                    <div className="text-4xl">🔍</div>
-                    <h3 className="text-xl sm:text-2xl font-black text-white">Deep Dive Analysis</h3>
-                    <p className="text-base sm:text-lg text-slate-200 max-w-md mx-auto leading-relaxed">
-                      Complete your decision in Step 2 to unlock the deep game theory analysis, theoretical benchmarks, and behavioral comparison.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => scrollToStep(2)}
-                      className="w-full min-h-[56px] py-4 px-6 text-lg font-black bg-blue-600 hover:bg-blue-500 text-white rounded-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <span>Go to Step 2: Make Your Choice →</span>
-                    </button>
-                  </div>
-                ) : (
+                {isRoundResolved && (
                   lastRoundResult && (() => {
                     const matchRounds = history.length;
-                    const playerTotal = Math.round(history.reduce((sum, h) => sum + h.playerPayoff, 0) * 10) / 10;
-                    const botTotal = Math.round(history.reduce((sum, h) => sum + h.botPayoff, 0) * 10) / 10;
-                    const totalMatchSurplus = Math.round((playerTotal + botTotal) * 10) / 10;
+                    const playerTotal = playerTotalScore;
+                    const botTotal = botTotalScore;
+                    const totalMatchSurplus = Number((playerTotal + botTotal).toFixed(2));
 
-                    let conceptBadge = "Game Theory Debrief";
+                    const lesson = SOLO_LESSONS[selectedModuleId];
+                    let conceptBadge = lesson.title;
                     let predictionLabel = "Theoretical Prediction";
                     let predictionTitle = "Equilibrium Benchmark";
                     let predictionExplanation = "";
@@ -6023,14 +4493,14 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       conceptBadge = "Dominant Strategy Equilibrium";
                       predictionLabel = "Dominant Strategy Equilibrium";
                       predictionTitle = "Mutual Defection: 1 pt each (Trapped at 1 pt vs 2 pts Mutual Coop)";
-                      predictionExplanation = "Because defecting yields a strictly higher score no matter what the opponent chooses ($3 vs $2 and $1 vs $0), rational players defect, trapping both at 1 pt each instead of 2 pts from mutual cooperation.";
+                      predictionExplanation = "Against cooperation, defection earns 3 instead of 2. Against defection, it earns 1 instead of 0. Each player gains by defecting, so both end up with 1.";
                       predictionFrequency = "Equilibrium Benchmark: 100% Defection / 0% Cooperate";
                       predictionPayoff = "Dominant Strategy: 1 pt each (Mutual Defection) · Social Optimum: 2 pts each (Mutual Cooperation)";
                       actualFrequencyTitle = "Your Single-Round Decision";
                       actualFrequencyBreakdown = `1/1 ${String(lastRoundResult.playerAction)} (100%)`;
                       gapInterpretationSentence = "In a one-shot game, defection is a dominant strategy because it outperforms cooperation against every possible move by the opponent. Mutual defection locks both players into a low-payoff trap, unable to reach the cooperative outcome without repeated play or external enforcement.";
                       actualPayoff = `Round Payoff: You: ${formatSignedPayoff(lastRoundResult.playerPayoff)} · ${activeBot.name}: ${formatSignedPayoff(lastRoundResult.botPayoff)}`;
-                      realPeopleSentence = "In laboratory one-shot Prisoner's Dilemma experiments, 30% to 50% of real participants still choose to cooperate despite dominant-strategy incentives, driven by prosocial empathy and fairness norms.";
+                      realPeopleSentence = "A player might accept a lower personal score because they value the total earned by the pair.";
                     } else if (selectedModuleId === 2) {
                       conceptBadge = "First-Mover Advantage & Backward Induction";
                       predictionLabel = "Subgame Perfect Nash Equilibrium (SPNE)";
@@ -6080,15 +4550,15 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       actualPayoff = `Round Payoff: You: ${formatSignedPayoff(lastRoundResult.playerPayoff)} · ${activeBot.name}: ${formatSignedPayoff(lastRoundResult.botPayoff)}`;
                       realPeopleSentence = "In laboratory experiments, entrants test uncommitted incumbents over 70% of the time, but reduce entry attempts to under 25% when incumbents sink visible capacity.";
                     } else if (selectedModuleId === 8) {
-                      conceptBadge = "First-Price Auction & Bayes-Nash Bidding";
-                      predictionLabel = "Bayes-Nash Equilibrium Bid Shading";
-                      predictionTitle = `BNE Bid Shading: b*(v) = v / 2 = $${(studentValuation / 2).toFixed(2)}`;
-                      predictionExplanation = `In a first-price sealed-bid auction with 2 risk-neutral bidders and valuations drawn uniformly from [0, 10], the unique symmetric Bayes-Nash equilibrium strategy is to bid exactly half of your private valuation: b*(v) = v / 2 ($${(studentValuation / 2).toFixed(2)}).`;
-                      predictionFrequency = `BNE Benchmark: Bid = v/2 = $${(studentValuation / 2).toFixed(2)} (Valuation: $${studentValuation}.00)`;
-                      predictionPayoff = `Expected Profit at BNE: $${((studentValuation / 2) * (studentValuation / 10) * 0.5).toFixed(2)}`;
+                      conceptBadge = "First-price bidding";
+                      predictionLabel = "A theoretical benchmark";
+                      predictionTitle = `Half your value is $${(studentValuation / 2).toFixed(2)}`;
+                      predictionExplanation = "With two risk-neutral bidders whose independent private values are uniform from $0 to $10 and continuous bids, both bidding half their values is an equilibrium. Here bids use $0.50 steps and bots can follow other strategies.";
+                      predictionFrequency = `Half-value bid $${(studentValuation / 2).toFixed(2)} · Your value $${studentValuation.toFixed(2)}`;
+                      predictionPayoff = `Against this rival, winning at your chosen bid would earn $${(studentValuation - Number(lastRoundResult.playerAction)).toFixed(2)}.`;
                       actualFrequencyTitle = "Your Sealed Bid";
                       actualFrequencyBreakdown = `Bid: $${Number(lastRoundResult.playerAction).toFixed(2)} (Valuation: $${studentValuation}.00 · Shading: ${Math.round((1 - Number(lastRoundResult.playerAction) / studentValuation) * 100)}%)`;
-                      gapInterpretationSentence = "In first-price auctions, the trade-off is fundamental: higher bids increase your probability of winning, but lower the profit margin you capture upon victory. The Nash equilibrium optimizes this exact margin-volume elasticity.";
+                      gapInterpretationSentence = "A higher bid can turn a loss into a win but costs more whenever it wins. Compare the result with the smallest winning bid after the rival bid is revealed.";
                       actualPayoff = `Round Payoff: You: ${formatSignedPayoff(lastRoundResult.playerPayoff, true)} · ${activeBot.name}: ${formatSignedPayoff(lastRoundResult.botPayoff, true)}`;
                       realPeopleSentence = "Laboratory bidders systematically overbid relative to the risk-neutral Nash benchmark (typically bidding 65% to 75% of value instead of 50%) due to risk aversion and the fear of regret from losing.";
                     } else if (selectedModuleId === 9) {
@@ -6349,27 +4819,20 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       conceptBadge = "Truthful Mechanism Design & Weak Dominance";
                       predictionLabel = "Weakly Dominant Bidding Strategy";
                       predictionTitle = `Truthful Bidding (b = v = $${studentValuation}.00)`;
-                      predictionExplanation = `In a second-price sealed-bid auction, bidding your true private value ($${studentValuation}.00) is a weakly dominant strategy. Bidding higher risks winner's curse (paying more than true value), while bidding lower sacrifices profitable winning opportunities without reducing the price you pay if you win.`;
-                      predictionFrequency = `Weakly Dominant Benchmark: Bid = True Valuation ($${studentValuation}.00)`;
-                      predictionPayoff = `Theoretical Surplus: $${Math.max(0, studentValuation - botValuation).toFixed(2)} when student values item higher than bot`;
-
-                      const bids = history.map(h => Number(h.playerAction));
-                      const avgBid = Math.round((bids.reduce((a, b) => a + b, 0) / matchRounds) * 10) / 10;
-                      const bidGap = Math.abs(avgBid - studentValuation);
-                      const winsCount = history.filter(h => h.playerPayoff > 0).length;
-                      const scoreCmp = getScoreCmp(playerTotal, botTotal, true);
-
-                      actualFrequencyTitle = `Your Bidding Across ${formatUnit(matchRounds, 'Round')}`;
-                      actualFrequencyBreakdown = `Avg Bid: $${avgBid.toFixed(2)} vs True Value $${studentValuation}.00 (Gap: $${bidGap.toFixed(2)}) · Won ${winsCount}/${matchRounds} Auctions`;
-                      if (bidGap <= 0.50) {
-                        gapInterpretationSentence = `Close to equilibrium: ${scoreCmp}. Your average bid of $${avgBid.toFixed(2)} was within $${bidGap.toFixed(2)} of your true valuation ($${studentValuation}.00), demonstrating mastery of second-price truthful bidding dominance.`;
-                      } else {
-                        gapInterpretationSentence = avgBid > studentValuation
-                          ? `Noticeable deviation: ${scoreCmp}. You overbid by an average of $${bidGap.toFixed(2)} above true valuation ($${studentValuation}.00); while this won auctions, it exposed you to negative profit margins.`
-                          : `Noticeable deviation: ${scoreCmp}. You shaded your bid below true valuation by $${bidGap.toFixed(2)}; unlike first-price auctions, bid shading in second-price auctions never lowers the price you pay.`;
-                      }
-                      actualPayoff = `Whole Match Payoff: You: $${playerTotal.toFixed(2)} · ${activeBot.name}: $${botTotal.toFixed(2)}`;
-                      realPeopleSentence = "Laboratory participants routinely overbid in second-price auctions due to an emotional joy of winning, only discovering the wisdom of truthful bidding after repeatedly suffering the winner's curse.";
+                      predictionExplanation = "A higher bid cannot lower your winning price. If the rival bids below your value, bidding your value wins at a profit. If the rival bids more than your value, losing is better than winning at a loss.";
+                      predictionFrequency = `Truthful bid $${studentValuation.toFixed(2)}`;
+                      const rivalBid = Number(lastRoundResult.botAction);
+                      const yourBid = Number(lastRoundResult.playerAction);
+                      const truthfulProfit = Math.max(0, studentValuation - rivalBid);
+                      predictionPayoff = `Profit from bidding your value against this rival bid: $${truthfulProfit.toFixed(2)}`;
+                      actualFrequencyTitle = yourBid === rivalBid ? "Tie" : yourBid > rivalBid ? "Won" : "Outbid";
+                      actualFrequencyBreakdown = `Your bid $${yourBid.toFixed(2)} · Rival bid $${rivalBid.toFixed(2)}`;
+                      const missedProfit = truthfulProfit - lastRoundResult.playerPayoff;
+                      gapInterpretationSentence = missedProfit > 0
+                        ? `Bidding your value would have earned $${missedProfit.toFixed(2)} more against this rival.`
+                        : "Your bid earns the same as bidding your value against this particular rival bid.";
+                      actualPayoff = `You ${formatSignedPayoff(lastRoundResult.playerPayoff, true)} · ${activeBot.name} ${formatSignedPayoff(lastRoundResult.botPayoff, true)}`;
+                      realPeopleSentence = "A bidder who values winning in itself might bid above their value. That can lead to a purchase at a loss.";
                     } else if (selectedModuleId === 14) {
                       conceptBadge = "Bertrand Price War Paradox";
                       predictionLabel = "Nash Price Equilibrium at Marginal Cost";
@@ -6419,7 +4882,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       conceptBadge = "Backward Induction & Rosenthal's Paradox";
                       predictionLabel = "Subgame Perfect Nash Equilibrium (SPNE)";
                       predictionTitle = "SPNE Immediate Take at Node 1: (+2, 0) pts per chain";
-                      predictionExplanation = `Backward induction from Node 6 backward predicts that fear of partner defection compels Player 1 to take immediately at Node 1, securing +2 pts while giving the bot 0 pts per chain (${matchRounds * 2} vs 0 over ${formatUnit(matchRounds, 'chain')}) instead of reaching the +6 pts each cooperative outcome (${matchRounds * 6} pts each over ${formatUnit(matchRounds, 'chain')}).`;
+                      predictionExplanation = "On turn 6, taking gives 7 and passing gives 6. Expecting the next player to take, the player on turn 5 prefers to take now for 6 instead of passing and getting 5. The same reasoning works back to turn 1.";
                       predictionFrequency = "Equilibrium Benchmark: 100% Immediate Take at Node 1 (SPNE Path)";
                       predictionPayoff = `SPNE Take: +2 pts/chain for you, 0 for bot (${matchRounds * 2} vs 0 over ${formatUnit(matchRounds, 'chain')}) · Mutual Pass: +6 pts each/chain (${matchRounds * 6} pts each over ${formatUnit(matchRounds, 'chain')})`;
 
@@ -6433,21 +4896,27 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       if (passedN1Pct <= 15) {
                         gapInterpretationSentence = `Close to equilibrium: ${scoreCmp}. You took at Node 1 in ${n1Takes}/${matchRounds} chains, adhering to SPNE backward induction.`;
                       } else {
-                        gapInterpretationSentence = `Productive deviation from theory: ${scoreCmp}. You passed beyond Node 1 in ${passedN1Pct}% of chains, directly defying backward induction to build sequential wealth.`;
+                        gapInterpretationSentence = `${scoreCmp}. You passed on the first turn, giving the other player a chance to take the bonus or continue the project.`;
                       }
                       actualPayoff = `Cumulative Match Score: You: ${formatSignedPayoff(playerTotal)} · ${activeBot.name}: ${formatSignedPayoff(botTotal)} (Wealth: ${totalMatchSurplus} pts)`;
                       realPeopleSentence = "In laboratory experiments, real people often pass because reciprocal trust offers larger mutual gains, even though the next player can take the closing bonus.";
+                    } else {
+                      predictionLabel = "Scoring rule";
+                      predictionTitle = lesson.title;
+                      predictionExplanation = lesson.idea;
+                      predictionPayoff = getGameQuickChips(selectedModuleId).howYouWin;
+                      actualFrequencyTitle = `Your move · ${formatMove(lastRoundResult.playerAction)}`;
+                      actualPayoff = `You ${formatSignedPayoff(lastRoundResult.playerPayoff, isDollarGame)} · ${activeBot.name} ${formatSignedPayoff(lastRoundResult.botPayoff, isDollarGame)}`;
+                      gapInterpretationSentence = lesson.example;
+                      realPeopleSentence = lesson.tryNext;
                     }
 
                     return (
                       <div className="space-y-4">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
                           <div>
-                            <span className="text-xs font-mono font-bold text-indigo-400 uppercase tracking-wider block">
-                              Advanced Game Theory · Step 4 of 5
-                            </span>
-                            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-0.5">
-                              Deep Dive Analysis & Empirical Data
+                            <h2 className="text-xl sm:text-2xl font-bold text-white leading-tight">
+                              {briefingMode === 'simple' ? lesson.title : conceptBadge}
                             </h2>
                           </div>
 
@@ -6457,76 +4926,39 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => toggleBriefingMode('simple')}
+                              aria-pressed={briefingMode === 'simple'}
                                 className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                                   briefingMode === 'simple'
                                     ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-300'
                                     : 'text-slate-400 hover:text-white'
                                 }`}
                               >
-                                <span>⚡ Simple</span>
+                                <span>Simple</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => toggleBriefingMode('expert')}
+                              aria-pressed={briefingMode === 'expert'}
                                 className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                                   briefingMode === 'expert'
                                     ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-300'
                                     : 'text-slate-400 hover:text-white'
                                 }`}
                               >
-                                <span>🔬 Expert</span>
+                                <span>Expert</span>
                               </button>
                             </div>
-
-                            <span className="text-xs font-mono font-bold text-blue-400 bg-blue-950 px-3 py-1.5 rounded-xl border border-blue-800/80">
-                              <AnnotateGlossaryText text={conceptBadge} />
-                            </span>
                           </div>
                         </div>
 
                         {briefingMode === 'simple' ? (
-                          /* ========================================================================= */
-                          /* SIMPLE DEEP DIVE: Concise plain-language summary & empirical finding      */
-                          /* ========================================================================= */
-                          <div className="space-y-4">
-                            {/* Simple Strategic Insight Card */}
-                            <div className="bg-slate-950/90 rounded-2xl p-5 border border-slate-800 space-y-3">
-                              <div className="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center justify-between">
-                                <span>💡 Strategic Theory in Plain English</span>
-                                <span className="font-mono text-xs text-emerald-400 font-bold">⚡ Simple Summary</span>
-                              </div>
-                              <p className="text-base sm:text-lg text-slate-100 font-medium leading-relaxed">
-                                <AnnotateGlossaryText text={predictionExplanation} />
-                              </p>
-                              <div className="p-3.5 rounded-xl bg-blue-950/40 border border-blue-800/40 text-xs sm:text-sm font-mono text-blue-200">
-                                <AnnotateGlossaryText text={predictionPayoff} />
-                              </div>
+                          <div className="space-y-4 text-base text-slate-100 leading-relaxed">
+                            <p>{lesson.idea}</p>
+                            <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-1">
+                              <h3 className="text-sm font-semibold text-sky-300">Worked example</h3>
+                              <p>{lesson.example}</p>
                             </div>
-
-                            {/* What Real People Do */}
-                            <div className="p-4 sm:p-5 rounded-2xl bg-blue-950/60 border border-blue-700/60 text-slate-100 space-y-1.5">
-                              <div className="text-xs font-bold text-amber-300 uppercase tracking-wider">
-                                👥 What Real People Tend to Do & Why:
-                              </div>
-                              <p className="text-base sm:text-lg text-slate-100 leading-relaxed font-medium">
-                                <AnnotateGlossaryText text={realPeopleSentence} />
-                              </p>
-                            </div>
-
-                            {/* Switch to Expert Mode Button */}
-                            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
-                              <div>
-                                <div className="text-sm font-bold text-white">Want the full formal breakdown?</div>
-                                <div className="text-xs text-slate-400 mt-0.5">Explore detailed equilibrium benchmarks, gap interpretations, and round-by-round tables.</div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => toggleBriefingMode('expert')}
-                                className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-black bg-blue-600 hover:bg-blue-500 text-white shrink-0 cursor-pointer shadow"
-                              >
-                                🔬 Switch to Expert Mode →
-                              </button>
-                            </div>
+                            <p className="text-amber-100">{lesson.tryNext}</p>
                           </div>
                         ) : (
                           /* ========================================================================= */
@@ -6540,7 +4972,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             <summary className="min-h-[56px] px-4 sm:px-5 py-3.5 font-bold text-base sm:text-lg text-white cursor-pointer flex items-center justify-between hover:bg-slate-900 select-none">
                               <div className="flex items-center gap-3">
                                 <span className="text-xl">📊</span>
-                                <span>Theory vs. Actual Play</span>
+                                <span>Theory and your result</span>
                               </div>
                               <span className="text-slate-400 group-open:rotate-90 transition-transform font-mono text-sm">▸</span>
                             </summary>
@@ -6587,19 +5019,19 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             </div>
                           </details>
 
-                          {/* Section 2: Equilibrium Frequency Benchmark */}
+                          {predictionFrequency && (
                           <details className="group bg-slate-950/90 rounded-2xl border border-slate-800 overflow-hidden transition-all shadow-md">
                             <summary className="min-h-[56px] px-4 sm:px-5 py-3.5 font-bold text-base sm:text-lg text-white cursor-pointer flex items-center justify-between hover:bg-slate-900 select-none">
                               <div className="flex items-center gap-3">
                                 <span className="text-xl">🎯</span>
-                                <span>Equilibrium Frequency Benchmark</span>
+                                <span>Compare your choices</span>
                               </div>
                               <span className="text-slate-400 group-open:rotate-90 transition-transform font-mono text-sm">▸</span>
                             </summary>
                             <div className="p-4 sm:p-5 border-t border-slate-800 space-y-3 bg-slate-900/40">
                               <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
                                 <div className="text-xs font-bold text-rose-400 uppercase tracking-wider">
-                                  Theoretical Benchmark Frequency
+                                  Benchmark
                                 </div>
                                 <div className="text-sm sm:text-base font-mono font-bold text-rose-200">
                                   <AnnotateGlossaryText text={predictionFrequency} />
@@ -6607,7 +5039,7 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                               </div>
                               <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
                                 <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
-                                  Your Choice Frequencies Across {formatUnit(matchRounds, 'Round')}
+                                  Your moves
                                 </div>
                                 <div className="text-sm sm:text-base font-mono font-bold text-emerald-300">
                                   {actualFrequencyBreakdown}
@@ -6615,13 +5047,13 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                               </div>
                             </div>
                           </details>
-
+                              )}
                           {/* Section 3: Gap vs. Equilibrium */}
                           <details className="group bg-slate-950/90 rounded-2xl border border-slate-800 overflow-hidden transition-all shadow-md">
                             <summary className="min-h-[56px] px-4 sm:px-5 py-3.5 font-bold text-base sm:text-lg text-white cursor-pointer flex items-center justify-between hover:bg-slate-900 select-none">
                               <div className="flex items-center gap-3">
                                 <span className="text-xl">⚖️</span>
-                                <span>Gap vs. Equilibrium</span>
+                                <span>{predictionFrequency ? 'What the difference means' : 'Worked example'}</span>
                               </div>
                               <span className="text-slate-400 group-open:rotate-90 transition-transform font-mono text-sm">▸</span>
                             </summary>
@@ -6637,13 +5069,12 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             <summary className="min-h-[56px] px-4 sm:px-5 py-3.5 font-bold text-base sm:text-lg text-white cursor-pointer flex items-center justify-between hover:bg-slate-900 select-none">
                               <div className="flex items-center gap-3">
                                 <span className="text-xl">👥</span>
-                                <span>What Real People Tend to Do & Why</span>
+                                <span>{predictionFrequency ? 'Why players might choose differently' : 'Think it through'}</span>
                               </div>
                               <span className="text-slate-400 group-open:rotate-90 transition-transform font-mono text-sm">▸</span>
                             </summary>
                             <div className="p-4 sm:p-5 border-t border-slate-800 space-y-3 bg-slate-900/40">
                               <div className="p-4 rounded-xl bg-blue-950/60 border border-blue-700/60 text-slate-100 text-base sm:text-lg leading-relaxed font-medium">
-                                <strong className="text-amber-300 font-bold block sm:inline mb-1 sm:mb-0">Empirical Finding: </strong>
                                 <span><AnnotateGlossaryText text={realPeopleSentence} /></span>
                               </div>
                             </div>
@@ -6693,142 +5124,45 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           </div>
                         )}
 
-                            <div className="text-center pt-1">
-                              <button
-                                type="button"
-                                onClick={() => toggleBriefingMode('simple')}
-                                className="text-xs text-slate-400 hover:text-blue-300 font-medium cursor-pointer inline-flex items-center gap-1.5 transition-colors"
-                              >
-                                <span>Prefer a clean, quick summary?</span>
-                                <span className="text-blue-400 font-bold underline">Switch to Simple Mode</span>
-                              </button>
-                            </div>
                           </div>
                         )}
 
-                        {/* Navigation Buttons in Step 4 */}
-                        <div className="pt-3 space-y-3">
-                          <button
-                            type="button"
-                            onClick={() => scrollToStep(3)}
-                            className="w-full min-h-[56px] py-4 px-6 text-base sm:text-lg font-bold bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-white rounded-2xl border border-slate-700 flex items-center justify-center gap-2 cursor-pointer transition-all shadow"
-                          >
-                            <span>← Back to Result Summary (Step 3)</span>
+                        <div className="space-y-2 pt-2">
+                          <button type="button" onClick={() => goToStep(5)}
+                            className="w-full min-h-12 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-white">
+                            Take the quiz →
                           </button>
-
-                          <button
-                            type="button"
-                            onClick={() => scrollToStep(5)}
-                            className="w-full min-h-[56px] py-4 px-6 text-lg sm:text-xl font-black bg-blue-600 hover:bg-blue-500 text-white rounded-2xl shadow-xl shadow-blue-950/60 flex items-center justify-center gap-2 cursor-pointer transition-all ring-1 ring-blue-400/40"
-                          >
-                            <span>⚡ Proceed to Quick Check Quiz (Step 5) →</span>
-                          </button>
-
-                          {currentRound < totalRounds ? (
-                            <button
-                              type="button"
-                              onClick={handleNextRound}
-                              className="w-full min-h-[56px] py-4 px-6 text-base sm:text-lg font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-2xl border border-slate-800 flex items-center justify-center gap-2 cursor-pointer transition-all"
-                            >
-                              <span>Play Another Trial (Round {currentRound + 1} of {totalRounds}) →</span>
+                          <div className="flex flex-wrap gap-x-4 justify-center text-sm font-semibold">
+                            <button type="button" onClick={() => goToStep(3)} className="min-h-11 text-slate-300">Back to result</button>
+                            <button type="button" className="min-h-11 text-sky-300"
+                              onClick={currentRound < totalRounds ? handleNextRound : () => { resetExperiment(); goToStep(2); }}>
+                              {currentRound < totalRounds ? `Play round ${currentRound + 1} of ${totalRounds}` : 'Play again'}
                             </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                resetExperiment();
-                                scrollToStep(2);
-                              }}
-                              className="w-full min-h-[56px] py-4 px-6 text-base sm:text-lg font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-2xl border border-slate-800 flex items-center justify-center gap-2 cursor-pointer transition-all"
-                            >
-                              <span>🔄 Play Again (Test Another Choice)</span>
-                            </button>
-                          )}
-
-                          {/* Launch What-If Sandbox Button */}
-                          <button
-                            type="button"
-                            onClick={() => onOpenWhatIfSandbox && onOpenWhatIfSandbox(selectedModuleId)}
-                            className="w-full min-h-[56px] py-4 px-6 text-base sm:text-lg font-bold bg-blue-950/70 hover:bg-blue-900/80 text-blue-200 border border-blue-700/60 rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow"
-                          >
-                            <span>∫ Test Strategic Curves in What-If Sandbox (Game {currentModuleIndex}: {activeModule.shortTitle}) →</span>
-                          </button>
+                            {onOpenWhatIfSandbox && <button type="button" className="min-h-11 text-sky-300"
+                              onClick={() => onOpenWhatIfSandbox(selectedModuleId)}>Try in What-If</button>}
+                          </div>
                         </div>
                       </div>
                     );
                   })()
                 )}
               </div>
-            </div>
+            )}
 
-            {/* ========================================================================= */}
-            {/* STEP 5: QUICK CHECK QUIZ (EQUILIBRIUM MASTERY)                            */}
-            {/* ========================================================================= */}
-            <div className={`w-full min-w-full shrink-0 snap-center snap-always px-0.5 sm:px-1 ${activeStep === 2 && !isRoundResolved ? 'max-h-0 lg:max-h-none overflow-hidden' : ''}`}>
+            {activeStep === 5 && (
               <div className="bg-[#111827] border border-white/[0.08] rounded-2xl p-4 sm:p-6 space-y-5 text-slate-100 max-w-4xl mx-auto">
-                {!isRoundResolved ? (
-                  /* If round is not yet resolved */
-                  <div className="bg-slate-950/90 rounded-2xl p-6 sm:p-8 border border-slate-800 text-center space-y-4">
-                    <div className="text-4xl">⏳</div>
-                    <h3 className="text-xl sm:text-2xl font-black text-white">Match Decision Needed First</h3>
-                    <p className="text-base sm:text-lg text-slate-200 max-w-md mx-auto leading-relaxed">
-                      Complete your decision in Step 2 to view your match outcome and unlock the Quick Check Quiz.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => scrollToStep(2)}
-                      className="w-full min-h-[56px] py-4 px-6 text-lg font-black bg-blue-600 hover:bg-blue-500 text-white rounded-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <span>Go to Step 2: Make Your Choice →</span>
-                    </button>
-                  </div>
-                ) : isQuizCompleted ? (
+                {isQuizCompleted ? (
                   /* QUIZ SCORE COMPLETION SCREEN */
-                  <div className="space-y-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
-                      <div>
-                        <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-wider block">
-                          Game {currentModuleIndex} of {totalModulesCount} · Step 5 of 5
-                        </span>
-                        <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-0.5">
-                          ⚡ Quick Check: Final Results
-                        </h2>
-                      </div>
-                      <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-800/80 px-3 py-1.5 rounded-lg self-start sm:self-auto">
-                        ✓ Quiz Completed
-                      </span>
-                    </div>
-
-                    {/* Score Presentation Card */}
-                    <div className="bg-slate-950/90 rounded-2xl p-6 sm:p-8 border border-slate-800 text-center space-y-4 shadow-xl">
-                      <div className="text-4xl sm:text-5xl">
-                        {quizScore === 3 ? '🏆' : quizScore === 2 ? '🎖️' : '💡'}
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider">
-                          Your Quiz Score
-                        </div>
-                        <div className="text-5xl sm:text-6xl font-black text-amber-400 font-mono tracking-tight">
-                          {quizScore} / 3
-                        </div>
-                      </div>
-
-                      <p className="text-base sm:text-lg text-slate-100 max-w-lg mx-auto leading-relaxed font-medium">
-                        {quizScore === 3
-                          ? '🌟 Perfect 3 / 3! You have completely mastered the equilibrium concept and strategic mechanics of this game.'
-                          : quizScore === 2
-                          ? '👍 Great job! 2 / 3 correct. You have a solid grasp of the game\'s core theoretical equilibrium and behavioral patterns.'
-                          : quizScore === 1
-                          ? '💡 1 / 3 correct. Review the Deep Dive step to strengthen your understanding of the equilibrium.'
-                          : '📚 0 / 3 correct. Don\'t worry! Check the rules and Deep Dive analysis, then take another shot.'}
+                  <div className="space-y-4">
+                    <div className="rounded-xl bg-slate-950/70 border border-slate-800 text-center px-4 py-5 space-y-2">
+                      <h2 className="text-lg font-semibold text-white">Quiz score</h2>
+                      <div className="text-4xl font-bold text-amber-300 tabular-nums">{quizScore} / {currentQuizQuestions.length}</div>
+                      <p className="text-sm text-slate-300">
+                        {quizScore === currentQuizQuestions.length ? 'You got every question right.' : 'Review the theory or try these questions again.'}
                       </p>
-
-                      <div className="pt-2 flex items-center justify-center gap-3 text-xs sm:text-sm font-mono text-slate-400">
-                        <span className="bg-slate-900 border border-slate-800 px-3.5 py-1.5 rounded-lg flex items-center gap-1.5">
-                          <span>🎯 Personal Best:</span>
-                          <strong className="text-white font-bold">{Math.max(quizScore, bestQuizScores[selectedModuleId] || 0)} / 3</strong>
-                        </span>
-                      </div>
+                      {(bestQuizScores[selectedModuleId] ?? 0) > quizScore && (
+                        <p className="text-sm text-sky-300">Personal best {bestQuizScores[selectedModuleId]} / {currentQuizQuestions.length}</p>
+                      )}
                     </div>
 
                     {/* Action Buttons */}
@@ -6836,12 +5170,12 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          markGameCompleted(selectedModuleId);
-                          resetExperiment(undefined, nextModule.id);
+                          if (currentRound < totalRounds) handleNextRound();
+                          else handlePlayGame(nextModule.id);
                         }}
                         className="w-full min-h-[56px] py-4 px-6 text-lg sm:text-xl font-black bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white rounded-2xl shadow-xl flex items-center justify-center gap-2 cursor-pointer transition-all ring-1 ring-emerald-400/40"
                       >
-                        <span>Proceed to Next Game (#{nextModuleIndex}: {nextModule.shortTitle}) →</span>
+                        <span>{currentRound < totalRounds ? `Play round ${currentRound + 1} of ${totalRounds} →` : `Next game · ${nextModule.shortTitle} →`}</span>
                       </button>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -6850,83 +5184,28 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                           onClick={handleRetryQuiz}
                           className="w-full min-h-[56px] py-3.5 px-5 text-base sm:text-lg font-bold bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded-2xl border border-slate-700 flex items-center justify-center gap-2 cursor-pointer transition-all"
                         >
-                          <span>Retake Quick Check ↺</span>
+                          <span>Retake quiz</span>
                         </button>
 
                         <button
                           type="button"
-                          onClick={() => scrollToStep(4)}
+                          onClick={() => goToStep(4)}
                           className="w-full min-h-[56px] py-3.5 px-5 text-base sm:text-lg font-bold bg-slate-950 hover:bg-slate-800 text-slate-300 rounded-2xl border border-slate-800 flex items-center justify-center gap-2 cursor-pointer transition-all"
                         >
-                          <span>← Review Deep Dive (Step 4)</span>
+                          <span>Review theory</span>
                         </button>
                       </div>
                     </div>
                   </div>
                 ) : (
                   /* ACTIVE QUIZ QUESTION SCREEN (ONE QUESTION AT A TIME) */
-                  <div className="space-y-5 w-full max-w-full">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-                      <div>
-                        <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-wider block">
-                          Game {currentModuleIndex} of {totalModulesCount} · Step 5 of 5
-                        </span>
-                        <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-0.5">
-                          ⚡ Quick Check: Equilibrium Mastery
-                        </h2>
-                      </div>
-                      <div className="flex items-center justify-between sm:justify-end gap-2.5 flex-wrap">
-                        <div className="inline-flex items-center gap-2 bg-slate-950 px-3.5 py-1.5 rounded-xl border border-slate-800 shadow-inner">
-                          <span className="text-xs sm:text-sm font-mono font-bold text-amber-400">
-                            Question {quizQuestionIndex + 1} of {currentQuizQuestions.length}
-                          </span>
-                          <span className="text-slate-600">·</span>
-                          <span className="text-xs sm:text-sm font-mono text-slate-300">
-                            Score: <strong className="text-emerald-400 font-bold">{quizCorrectCount}</strong> / {quizAnsweredCount}
-                          </span>
-                        </div>
-                        {/* Question indicator pills */}
-                        <div className="flex items-center gap-1.5">
-                          {currentQuizQuestions.map((_, qIdx) => {
-                            const isAns = quizAnswers[qIdx] !== null;
-                            const isCor = isAns && quizAnswers[qIdx] === currentQuizQuestions[qIdx]?.correctIndex;
-                            return (
-                              <div
-                                key={qIdx}
-                                className={`h-2.5 rounded-full transition-all ${
-                                  qIdx === quizQuestionIndex
-                                    ? 'w-7 bg-amber-400 animate-pulse'
-                                    : isAns
-                                    ? isCor
-                                      ? 'w-5 bg-emerald-500'
-                                      : 'w-5 bg-rose-500'
-                                    : 'w-3 bg-slate-800'
-                                }`}
-                                title={`Question ${qIdx + 1} of ${currentQuizQuestions.length}`}
-                              />
-                            );
-                          })}
-                        </div>
-                      </div>
+                  <div className="space-y-4 w-full max-w-full">
+                    <div className="flex items-center justify-between gap-2 flex-wrap text-sm">
+                      <span className="font-semibold text-sky-300">Question {quizQuestionIndex + 1} of {currentQuizQuestions.length}</span>
+                      {quizAnsweredCount > 0 && <span className="text-slate-300">{quizCorrectCount} correct so far</span>}
                     </div>
-
-                    {/* Question Card */}
-                    <div className="bg-slate-950/90 rounded-2xl p-4 sm:p-6 border border-slate-800 space-y-3 shadow-md">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <span className="text-xs sm:text-sm font-mono font-bold text-amber-400 uppercase tracking-wider bg-amber-950/70 border border-amber-800/80 px-2.5 py-1 rounded-lg">
-                          Question {quizQuestionIndex + 1} of {currentQuizQuestions.length}
-                        </span>
-                        <span className="text-xs font-mono text-slate-400">
-                          {quizSelectedOption === null ? 'Tap an answer below' : 'Answer recorded'}
-                        </span>
-                      </div>
-                      <h3 className="text-lg sm:text-xl font-bold text-white leading-relaxed break-words">
-                        {currentQuizQ.question}
-                      </h3>
-                    </div>
-
-                    {/* Big Tap Target Options (>=56px, 16-18px text, fully responsive with no horizontal overflow) */}
-                    <div className="space-y-3 w-full">
+                    <h2 className="text-lg sm:text-xl font-semibold text-white leading-snug break-words">{currentQuizQ.question}</h2>
+                    <div className="space-y-2 w-full">
                       {currentQuizQ.options.map((option, optIdx) => {
                         const isSelected = quizSelectedOption === optIdx;
                         const isAnswered = quizSelectedOption !== null;
@@ -6952,15 +5231,16 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                             key={optIdx}
                             type="button"
                             disabled={isAnswered}
+                            aria-pressed={isSelected}
                             onClick={() => handleSelectQuizOption(optIdx)}
-                            className={`w-full min-h-[56px] p-4 rounded-2xl text-left text-base sm:text-lg flex items-center justify-between gap-3 border transition-all cursor-pointer active:scale-[0.99] ${buttonStyle}`}
+                            className={`w-full min-h-12 p-3 rounded-xl text-left flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border transition-colors cursor-pointer disabled:cursor-default ${buttonStyle}`}
                           >
-                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                            <span className="flex items-start gap-3 min-w-0 flex-1 basis-44">
                               <span className="font-mono text-xs font-bold px-2 py-1 rounded bg-slate-900 border border-slate-800 shrink-0 mt-0.5 text-slate-400">
                                 {String.fromCharCode(65 + optIdx)}
                               </span>
                               <span className="leading-snug break-words flex-1 text-sm sm:text-base font-medium">{option}</span>
-                            </div>
+                            </span>
                             {badgeIcon}
                           </button>
                         );
@@ -6970,6 +5250,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                     {/* Instant Feedback Box with One-Sentence Plain Language Explanation */}
                     {quizSelectedOption !== null && (
                       <div
+                        ref={quizFeedbackRef} tabIndex={-1} role="region"
+                        aria-label={quizSelectedOption === currentQuizQ.correctIndex ? 'Correct answer' : 'Answer explanation'}
                         className={`p-4 sm:p-5 rounded-2xl border space-y-2 animate-in fade-in duration-200 break-words ${
                           quizSelectedOption === currentQuizQ.correctIndex
                             ? 'bg-emerald-950/60 border-emerald-700/80 text-emerald-200'
@@ -6977,9 +5259,9 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                         }`}
                       >
                         <div className="text-sm font-bold uppercase tracking-wider flex items-center gap-1.5">
-                          <span>{quizSelectedOption === currentQuizQ.correctIndex ? '✓ Correct Answer!' : '💡 Key Concept Explanation:'}</span>
+                          <span>{quizSelectedOption === currentQuizQ.correctIndex ? 'Correct' : `The answer is ${String.fromCharCode(65 + currentQuizQ.correctIndex)}`}</span>
                         </div>
-                        <p className="text-base sm:text-lg leading-relaxed text-slate-100 font-medium">
+                        <p className="text-sm sm:text-base leading-relaxed text-slate-100">
                           {currentQuizQ.explanation}
                         </p>
                       </div>
@@ -6995,8 +5277,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                         >
                           <span>
                             {quizQuestionIndex < currentQuizQuestions.length - 1
-                              ? `Next Question (Question ${quizQuestionIndex + 2} of ${currentQuizQuestions.length}) →`
-                              : 'See Final Score & Complete Quick Check →'}
+                              ? `Next question · ${quizQuestionIndex + 2} of ${currentQuizQuestions.length} →`
+                                  : 'See quiz score →'}
                           </span>
                         </button>
                       </div>
@@ -7004,83 +5286,8 @@ export const SoloLabView: React.FC<SoloLabViewProps> = ({
                   </div>
                 )}
               </div>
-            </div>
+            )}
           </div>
-
-          {/* ========================================================================= */}
-          {/* MOBILE STICKY BOTTOM ACTION DOCK (Step 2 Choice Step Ergonomics)           */}
-          {/* Visible ONLY on narrow screens (lg:hidden) during Step 2 when unresolved   */}
-          {/* Automatically hidden when game picker is open so it does not cover list     */}
-          {/* ========================================================================= */}
-          {activeStep === 2 && !isRoundResolved && !isGamePickerExpanded && (
-            <div
-              ref={mobileDockRef}
-              className="fixed bottom-0 left-0 right-0 z-40 bg-[#090d16]/95 backdrop-blur-xl border-t border-white/[0.1] shadow-[0_-12px_40px_rgba(0,0,0,0.85)] px-3 sm:px-4 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden flex flex-col gap-1.5 animate-in slide-in-from-bottom-2 duration-200"
-              role="region"
-              aria-label="Choice decision dock"
-            >
-              {/* Primary Interactive Choice Controls (scrollable up to 40% of viewport for multi-control games) */}
-              <div className="w-full max-w-lg mx-auto max-h-[40vh] overflow-y-auto overscroll-contain pr-0.5 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:bg-slate-700">
-                {isBotThinking ? (
-                  <div className="p-3 rounded-xl bg-indigo-950/90 border border-indigo-500/70 shadow-lg flex items-center gap-2.5 animate-in fade-in duration-150">
-                    <span className="text-2xl p-1 rounded-lg bg-slate-900 border border-slate-700 shrink-0">{activeBot.avatar}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
-                        <span>{activeBot.name} is deciding</span>
-                        <span className="flex gap-0.5">
-                          <span className="w-1 h-1 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.3s]"></span>
-                          <span className="w-1 h-1 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.15s]"></span>
-                          <span className="w-1 h-1 rounded-full bg-indigo-400 animate-bounce"></span>
-                        </span>
-                      </div>
-                      <p className="text-xs text-indigo-100 italic font-medium truncate">
-                        💭 &ldquo;{currentBotThought}&rdquo;
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  renderMobileActionDockControls()
-                )}
-              </div>
-
-              {/* Primary Confirm Button (at least 56px tall, stays anchored and visible below controls) */}
-              <div className="w-full max-w-lg mx-auto shrink-0">
-                <button
-                  type="button"
-                  disabled={isBotThinking}
-                  onClick={handleSubmitRound}
-                  className={`w-full min-h-[56px] py-3 px-4 text-base sm:text-lg font-black rounded-xl shadow-xl flex items-center justify-center gap-2 transition-all ${
-                    isBotThinking
-                      ? 'bg-indigo-900/80 text-indigo-200 border border-indigo-700/60 cursor-wait'
-                      : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-500 hover:via-indigo-500 hover:to-blue-500 active:from-blue-700 active:to-indigo-700 text-white shadow-blue-950/60 cursor-pointer active:scale-[0.98] ring-1 ring-blue-400/40'
-                  }`}
-                >
-                  {isBotThinking ? (
-                    <span className="flex items-center gap-2 text-sm sm:text-base">
-                      <span className="animate-spin text-base">⏳</span>
-                      <span>{activeBot.name} is thinking...</span>
-                    </span>
-                  ) : (
-                    <>
-                      <span>
-                        {selectedModuleId === 20
-                          ? `Confirm Node ${centipedeNode} Choice (${centipedeChoice})`
-                          : totalRounds > 1
-                          ? `Confirm Round ${currentRound} of ${totalRounds} Decision`
-                          : `Confirm Your Decision`}
-                      </span>
-                      {totalRounds > 1 && (
-                        <span className="text-[11px] font-bold uppercase tracking-wider bg-blue-950/80 border border-blue-400/40 text-blue-200 px-2 py-0.5 rounded-full">
-                          R{currentRound}/{totalRounds}
-                        </span>
-                      )}
-                      <span>→</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       )}
       </div>

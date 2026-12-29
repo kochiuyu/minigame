@@ -18,21 +18,19 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "Arrested Suspect / Strategic Partner",
     objective: "Minimize prison sentence / Maximize individual points",
     intuitionDilemma: "Both players achieve higher payoffs by cooperating (R = 2 each), yet each individually achieves higher payoffs by defecting regardless of what the partner chooses.",
-    equilibriumConcept: "Strict Dominance Nash Equilibrium: (Defect, Defect) yields (P = 1, P = 1). The social optimum (R = 2, R = 2) is strictly unstable.",
-    policyIntervention: "External contract enforcement, legal liability, or reputational repeat play where the cheat temptation is penalized (T < R).",
+    equilibriumConcept: "A Nash equilibrium means no player can gain by switching alone. At the starting payoffs, both players defect.",
+    policyIntervention: "Increase the reward for mutual cooperation or reduce the payoff from cheating. The game changes when the two are equal.",
     formalProof: {
-      title: "Strict Dominance of Defection",
+      title: "Comparing the two moves",
       assumptions: [
-        "Payoffs satisfy canonical condition: T > R > P > S and 2R > T + S.",
-        "Simultaneous single-shot game without communication."
+        "Each player chooses once. R is the reward for mutual cooperation, T is the gain from cheating against a cooperator, P is the mutual defection score and S is the score for cooperating alone."
       ],
       steps: [
-        "If partner plays Cooperate: Payoff(Defect) = T, Payoff(Cooperate) = R. Since T > R, Defect is the unique best response.",
-        "If partner plays Defect: Payoff(Defect) = P, Payoff(Cooperate) = S. Since P > S, Defect is the unique best response.",
-        "Defect yields strictly higher payoffs across all partner strategies: Defect strictly dominates Cooperate.",
-        "By iterated elimination of strictly dominated strategies, (Defect, Defect) is the unique Nash Equilibrium."
+        "Against a cooperator, compare T with R. Against a defector, compare P with S.",
+        "If T > R and P > S, defection always pays more. When R > P too, mutual cooperation would leave both players better off.",
+        "If R ≥ T, switching away from mutual cooperation cannot increase either score. Another equilibrium may still exist."
       ],
-      conclusion: "Individual rationality guarantees Pareto-inferior outcome P < R without institutional intervention."
+      conclusion: "Changing one score can remove the incentive to cheat against a cooperator, even if defection remains the best reply to defection."
     }
   },
 
@@ -41,21 +39,19 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "First-Mover Tech Startup / Second-Mover Rival",
     objective: "Maximize long-term market valuation while factoring in rival entry reaction",
     intuitionDilemma: "Entering first seems to guarantee monopoly profits, but if duopoly entry is profitable for the rival, the market splits and entry costs are sunk.",
-    equilibriumConcept: "Subgame Perfect Nash Equilibrium (SPNE) solved via backward induction: Player 1 anticipates Player 2's optimal entry response before committing.",
-    policyIntervention: "Patent protection, exclusive licensing, or regulatory entry barriers that ensure duopoly payoffs for second-movers drop below entry costs.",
+    equilibriumConcept: "Work backward from what the second mover would earn after each first move.",
+    policyIntervention: "Change the cost of entry without changing the value of the market.",
     formalProof: {
-      title: "Backward Induction Rollback",
+      title: "When will the rival enter?",
       assumptions: [
-        "Monopoly value M, Duopoly value D, Fixed entry setup cost K.",
-        "Second mover enters iff Payoff(Enter) = D - K > 0."
+        "The first mover chooses Launch or Wait. The rival enters only if their profit after the setup cost is positive."
       ],
       steps: [
-        "Subgame 2 (P1 Launched): Second mover compares D - K vs 0. If D > K, rival Enters; if D < K, rival Stays Out.",
-        "Subgame 1 (P1 Waited): Second mover compares M - K vs 0. Second mover captures monopoly M - K.",
-        "Rollback to P1: If D > K, P1 receives duopoly D - K. P1 Launches iff D - K >= 0.",
-        "First-mover advantage exists when D >= K, preempting rival monopoly."
+        "After Launch, the rival could earn the duopoly payoff less the entry cost. If the rival stays out, the first mover receives the monopoly value.",
+        "After Wait, the rival could earn the monopoly value less the cost. The first mover gets 1 if the rival enters and 0 otherwise.",
+        "Compare the first mover’s two payoffs after accounting for the rival’s responses."
       ],
-      conclusion: "Backward induction eliminates non-credible threats and determines the credible market structure."
+      conclusion: "The best first move depends on what the rival will actually do."
     }
   },
 
@@ -64,21 +60,19 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "Retail Competitor / Pricing Manager",
     objective: "Set retail prices to maximize operating margins without losing market share",
     intuitionDilemma: "Both stores want high margins, but cutting price by $1 steals 100% of demand, triggering a mutually destructive price war down to zero profit.",
-    equilibriumConcept: "Bertrand Trap: Low Price strictly dominates High Price in static competition. Both firms earn low or zero economic profit.",
-    policyIntervention: "Price-Matching Guarantees: By promising to match any rival price, a firm removes the rival's incentive to undercut, sustaining high prices.",
+    equilibriumConcept: "At two high prices, a store wants to cut only when doing so raises its payoff.",
+    policyIntervention: "Toggle matching without changing the margins. See whether the incentive to cut changes.",
     formalProof: {
-      title: "Neutralizing Price Cuts via Price-Matching Policies",
+      title: "What a price cut earns",
       assumptions: [
-        "Two firms selling homogeneous goods. High price margin H, Low price margin L with H > L > 0.",
-        "Price matching policy guarantees matching any lower advertised competitor price."
+        "Let H and L be the scores when both firms choose the same high or low price."
       ],
       steps: [
-        "Without policy: If rival plays High, undercutting to Low yields 100% demand. Dominant strategy is Low.",
-        "With policy: If Firm 1 commits to price-match, Firm 2 undercutting to Low no longer captures 100% demand.",
-        "Firm 2's demand remains split 50/50 at price Low, yielding profit L/2 < H/2.",
-        "Undercutting incentive is destroyed; (High, High) becomes a stable collusive Nash equilibrium."
+        "Keeping the high price against a high-price rival earns H.",
+        "Without matching, the model awards 2.5 × L for a unilateral cut.",
+        "With matching, the rival also goes low and each firm receives L."
       ],
-      conclusion: "Seemingly pro-consumer price-match guarantees function as anti-competitive tacit collusion devices."
+      conclusion: "Both choosing high is stable when the payoff from cutting is no greater than H."
     }
   },
 
@@ -87,21 +81,19 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "Department Store VP of Promotions",
     objective: "Select weekday promotional dates to capture shoppers while avoiding promotional clashes",
     intuitionDilemma: "Running promotions on the same day as rivals splits customer volume in half; running promotions on different days captures distinct shopper segments.",
-    equilibriumConcept: "Mixed Strategy Nash Equilibrium (MSNE): No deterministic schedule is stable; players must randomize across days to keep rivals indifferent.",
-    policyIntervention: "Industry promotional calendars, pre-scheduled retail association clearance weeks, or digital targeted promotions.",
+    equilibriumConcept: "A promotion draws all of a day’s shoppers if the rival picks a different day. If both choose the same day, they split that traffic.",
+    policyIntervention: "Compare sharing Friday with getting all of Monday’s shoppers. Change Friday’s popularity.",
     formalProof: {
-      title: "Mixed Strategy Indifference Condition",
+      title: "Sharing the busier day",
       assumptions: [
-        "Days {Mon, Wed, Fri}. Shopper volume S_d. Tie splits volume 50/50.",
-        "Mixed strategy probability vector p = (p_M, p_W, p_F)."
+        "There are 100 shoppers. Friday gets the share set by the slider. Monday and Wednesday split the rest."
       ],
       steps: [
-        "Expected payoff for playing Day d: E[U(d)] = p_d * (S_d / 2) + sum_{k != d} p_k * S_d.",
-        "In MSNE, expected payoffs across all actively played days must be equal: E[U(Mon)] = E[U(Wed)] = E[U(Fri)].",
-        "Solving the linear system sum p_d = 1 yields the unique equilibrium randomization probabilities.",
-        "Predictable schedules invite unilateral exploitation; randomization guarantees defense."
+        "When the rival chooses Friday, a Friday promotion draws half the Friday shoppers.",
+        "Either other day draws half of the shoppers left over.",
+        "For example, if Friday draws 60 shoppers, sharing it brings 30 and a quieter day brings 20."
       ],
-      conclusion: "Unpredictability is the unique rational defense against tactical counter-programming."
+      conclusion: "A clash can be worthwhile when the busy day draws more than half of all shoppers."
     }
   },
 
@@ -134,66 +126,63 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "Long-Term Supply Chain Partner",
     objective: "Maximize the present value of ongoing mutual cooperation across indefinite rounds",
     intuitionDilemma: "Short-term defection always yields an immediate cash bonus, but forfeits all future gains from trust when the partner retaliates with a Grim Trigger.",
-    equilibriumConcept: "Friedman's Folk Theorem: Perpetual cooperation is a Subgame Perfect Nash Equilibrium if the discount factor delta exceeds the critical threshold delta*.",
-    policyIntervention: "Escrow platforms, verified commercial ratings, and high-frequency repeat transaction records that increase the shadow of the future.",
+    equilibriumConcept: "With the specified punishment, a 50% chance of another round is enough to sustain mutual cooperation.",
+    policyIntervention: "Keep the payoffs fixed and change how likely the relationship is to continue.",
     formalProof: {
-      title: "Folk Theorem Threshold Derivation",
+      title: "Comparing entire streams of payoffs",
       assumptions: [
-        "Stage payoffs: Cooperation R, Temptation T, Punishment P. Discount factor delta in (0, 1).",
-        "Grim Trigger strategy: Cooperate until rival defects; defect forever thereafter."
+        "Players cooperate until a defection and then defect forever. Each round continues with probability δ."
       ],
       steps: [
-        "Present value of perpetual cooperation: V_coop = R + delta * R + delta^2 * R + ... = R / (1 - delta).",
-        "Present value of cheating in period 0: V_cheat = T + delta * P + delta^2 * P + ... = T + delta * P / (1 - delta).",
-        "Cooperation is incentive compatible iff V_coop >= V_cheat.",
-        "R / (1 - delta) >= T + delta * P / (1 - delta) <=> delta >= (T - R) / (T - P) = delta*."
+        "Cooperation earns 3 each round. Its expected total is 3 ÷ (1 − δ).",
+        "One defection earns 5 now, then 1 in each later round. Its expected total is 5 + δ ÷ (1 − δ).",
+        "Cooperation earns at least as much when 3 ≥ 5 − 4δ, or δ ≥ 0.5."
       ],
-      conclusion: "When the future is valued sufficiently (delta >= delta*), infinite retaliation sustains honest cooperation."
+      conclusion: "At 50%, each plan is worth 6 points. Above 50%, cooperation earns more."
     }
   },
 
   // 7. Vickrey 2nd-Price Auction
   7: {
-    role: "Private-Value Auction Bidder",
-    objective: "Win the asset at the minimum possible price without overpaying beyond true valuation",
-    intuitionDilemma: "Bidders instinctively think bidding below true value saves money, or bidding above value guarantees winning.",
-    equilibriumConcept: "Dominant Strategy Truthful Bidding: Bidding exactly your private valuation (b = v) weakly dominates all other bids, regardless of rival bids.",
-    policyIntervention: "Vickrey mechanism adoption in digital advertising (Google Ads / ad exchanges) and procurement auctions to eliminate complex bid shading.",
+    role: "You bid for an item with a private value.",
+    objective: "Maximize your profit, which is your value minus what you pay if you win.",
+    intuitionDilemma: "Your bid determines whether you win. The other bid sets your price when you win.",
+    equilibriumConcept: "Bidding your value is weakly dominant. It always earns at least as much as another bid and sometimes earns more.",
+    policyIntervention: "Compare the two pricing rules. In a second-price auction, a higher winning bid leaves your price unchanged. In a first-price auction, it raises your price.",
     formalProof: {
-      title: "Weak Dominance of Truthful Bidding",
+      title: "Why bidding your value works",
       assumptions: [
-        "Bidder valuation v, bid b. Highest rival bid r. Winner pays r.",
-        "Payoff: v - r if b > r; 0 if b < r; tie split if b = r."
+        "Let v be your value, b your bid and r your rival’s bid. Higher bids win. The winner pays the lower bid.",
+        "You earn v − r if b > r and zero if b < r. If b = r, a 50% chance of winning gives expected profit (v − r) / 2."
       ],
       steps: [
-        "Case 1 (b > v): If r >= b > v, payoff is 0 (same as b = v). If b > r > v, bidder wins but pays r > v, incurring negative surplus v - r < 0. Bidding b = v avoids this loss.",
-        "Case 2 (b < v): If r <= b < v, bidder wins and pays r (same as b = v). If b < r < v, bidder loses and earns 0, but bidding b = v would have won with positive surplus v - r > 0.",
-        "Case 3 (b = v): Yields optimal outcome across every conceivable rival bid r."
+        "If r < v, bidding v wins a positive profit. Another winning bid gives exactly the same profit. A tie halves it and losing gives zero.",
+        "If r = v, the item costs exactly what it is worth to you. All bids earn zero.",
+        "If r > v, bidding v loses and earns zero. Winning would mean paying more than your value. A tie would give half that loss on average."
       ],
-      conclusion: "Truthful bidding b* = v is a dominant strategy; no competitor knowledge or estimation is required."
+      conclusion: "Bidding v does at least as well for every r. Different bids sometimes earn the same profit, so the dominance is weak."
     }
   },
 
   // 8. First-Price Auction
   8: {
-    role: "Competitive Procurement Bidder",
-    objective: "Balance the probability of winning against the profit margin earned upon winning",
-    intuitionDilemma: "Bidding your true valuation leaves zero profit if you win. You must shade your bid below value, but shading too low lowers your probability of winning.",
-    equilibriumConcept: "Bayesian Nash Equilibrium: Symmetrical bidders shade bids according to the equilibrium bidding function b*(v) = ((N-1)/N) * v for uniform values.",
-    policyIntervention: "Auction reserve prices, setting floor bids to extract consumer surplus for the auctioneer.",
+    role: "You bid for an item with a private value.",
+    objective: "Balance your chance of winning against the amount you keep if you win.",
+    intuitionDilemma: "A higher bid can turn a loss into a win, but it also raises your bill.",
+    equilibriumConcept: "With a fixed rival bid, compare winning, tying and losing. In a sealed auction the rival bid is unknown, so the best strategy depends on what you expect others to bid.",
+    policyIntervention: "Switch to second-price rules to see how changing the winner’s payment changes bidding incentives.",
     formalProof: {
-      title: "Optimal Bid Shading Derivation",
+      title: "Best reply to a fixed rival bid",
       assumptions: [
-        "N risk-neutral bidders with private values v_i ~ Uniform[0, 1].",
-        "Bidding function b(v) is strictly increasing and differentiable."
+        "The winner pays their own bid. Bids move in $0.50 steps and cannot exceed $12.",
+        "The rival bid r is fixed for this exercise. A tied bid wins half the time."
       ],
       steps: [
-        "Probability of winning with bid b: Prob(b > b(V_j) for all j) = Prob(V_j < b^-1(b))^(N-1) = (b^-1(b))^(N-1).",
-        "Bidder i chooses b to maximize expected surplus: Max_b (v_i - b) * (b^-1(b))^(N-1).",
-        "Taking FOC with respect to bid b and imposing symmetry b = b(v) yields the differential equation b'(v) = (N-1)(v - b(v)) / v.",
-        "Integrating with boundary condition b(0) = 0 yields b*(v) = ((N-1) / N) * v."
+        "A bid below r earns zero. A tie at r earns (v − r) / 2 on average.",
+        "Any bid b above r wins and earns v − b. If r is below the cap, the least expensive winning bid is r + $0.50.",
+        "Compare the available outcomes. A tie can be as good as, or better than, the smallest winning bid."
       ],
-      conclusion: "As competition N increases, bid shading vanishes ((N-1)/N -> 1) and bids approach true valuations."
+      conclusion: "The best reply depends on the rival bid. This comparison does not predict the rival’s bid in a sealed auction."
     }
   },
 
@@ -270,22 +259,20 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
   12: {
     role: "Community Member / Co-Investor",
     objective: "Maximize total individual wealth between private consumption and shared public goods",
-    intuitionDilemma: "Investing $1 into the public pool multiplies into $2 shared by all 4 members ($0.50 per person). Society gains $1 net, but the individual investor loses $0.50!",
-    equilibriumConcept: "Free-Rider Dominance: Because MPCR = m/N < 1, zero contribution is a strictly dominant strategy, leading to 100% underfunding.",
-    policyIntervention: "Tax-funded mandatory contributions, matching grants (lowering private contribution cost), and social ostracism / public disclosure.",
+    intuitionDilemma: "The pool multiplies each contribution and splits it between both players. That can benefit the pair while costing the contributor points.",
+    equilibriumConcept: "Two players split the multiplied pool. Giving is personally profitable above a multiplier of 2 and breaks even at 2.",
+    policyIntervention: "Add a matching grant to increase the multiplier. Check when private and joint incentives line up.",
     formalProof: {
-      title: "Marginal Per-Capita Return (MPCR) Dominance",
+      title: "Where one extra token goes",
       assumptions: [
-        "Endowment E. Contribution c_i in [0, E]. Group size N. Multiplier m with 1 < m < N.",
-        "Individual payoff: U_i = (E - c_i) + (m / N) * sum c_j."
+        "Each person starts with 20 tokens. Each kept token is worth 1 point."
       ],
       steps: [
-        "Derivative with respect to own contribution: dU_i / dc_i = -1 + m / N.",
-        "Since m < N, MPCR = m / N < 1, which implies dU_i / dc_i < 0 strictly.",
-        "For any contribution by others, contributing 0 yields strictly higher individual payoff than contributing c_i > 0.",
-        "Social derivative: sum (dU_j / dc_i) = -1 + N * (m / N) = m - 1 > 0. Social optimum requires c_i = E."
+        "If total contributions are c and the multiplier is m, each player gets mc ÷ 2 from the pool.",
+        "Contributing one extra token changes your score by m ÷ 2 − 1 and the other player’s score by m ÷ 2.",
+        "Together, the players gain m − 1 points per extra token."
       ],
-      conclusion: "Private return (-$0.50/$) contradicts social return (+$1.00/$), causing catastrophic under-provision."
+      conclusion: "Between 1 and 2, giving helps the pair while reducing the contributor’s own score."
     }
   },
 
@@ -362,22 +349,20 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
   16: {
     role: "Proposer / Responder",
     objective: "Propose a split of $10 that the responder will accept, or decide whether to reject an unfair offer",
-    intuitionDilemma: "Standard theory says responders should accept any positive offer ($1 > $0), but human pride and inequity aversion cause responders to burn money to punish unfair proposers.",
-    equilibriumConcept: "Subgame Perfect Nash: Proposer offers epsilon ($1) and Responder accepts. Behavioral Equilibrium: Offers center around $4–$5 due to fear of rejection.",
-    policyIntervention: "Anonymous double-blind bargaining, algorithmic division rules, or structured counter-offer stages.",
+    intuitionDilemma: "An offer that leaves you more money may be too small for the other player to accept.",
+    equilibriumConcept: "In this illustration the responder has a known minimum. A proposer maximizing their own points offers exactly that minimum.",
+    policyIntervention: "Change the minimum and compare how the best accepted offer changes.",
     formalProof: {
-      title: "Inequity Aversion Rejection Threshold (Fehr-Schmidt)",
+      title: "Splitting the $10",
       assumptions: [
-        "Total pot M. Proposer offers s, keeps M - s. Responder utility: U_R(s) = s - alpha * max(M - 2s, 0).",
-        "alpha measures responder aversion to disadvantageous inequality."
+        "The proposer chooses in $0.50 steps. The responder accepts offers at or above the minimum."
       ],
       steps: [
-        "If responder rejects, payoff is 0. Responder accepts iff U_R(s) >= 0.",
-        "For an unfair offer s < M/2: s - alpha * (M - 2s) >= 0 => s * (1 + 2*alpha) >= alpha * M.",
-        "Minimum Acceptable Offer (MAO): s* = (alpha / (1 + 2*alpha)) * M.",
-        "If alpha = 1 (strong fairness preference), MAO s* = (1/3) * M = 33.3% of the pot."
+        "For an accepted offer of s, the proposer keeps $10 − s and the responder receives s.",
+        "A rejected offer gives both $0.",
+        "Any accepted offer above the minimum leaves the proposer less than offering the minimum would."
       ],
-      conclusion: "Emotionally rational rejection converts fairness into a credible economic bargaining power."
+      conclusion: "The smallest acceptable offer depends on the responder. In an actual negotiation the proposer might have to guess it."
     }
   },
 
@@ -386,21 +371,19 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "Attacker / Inspector",
     objective: "Out-guess the opponent's choice in a pure zero-sum strategic conflict",
     intuitionDilemma: "Any predictable pattern—like favoring Heads because it feels intuitive—is instantly detected and exploited by the opponent.",
-    equilibriumConcept: "Minimax Theorem (Von Neumann): The unique equilibrium requires perfect randomization (p* = 0.5, q* = 0.5 for symmetric payoffs).",
-    policyIntervention: "Randomized audit protocols (IRS audits, TSA baggage checks) to prevent evasion.",
+    equilibriumConcept: "Each player mixes to leave the other player indifferent. Changing only the matcher’s rewards changes the other player’s mix.",
+    policyIntervention: "Raise the reward for matching heads and check who adjusts.",
     formalProof: {
-      title: "Minimax Zero-Sum Theorem",
+      title: "Why the two probabilities differ",
       assumptions: [
-        "Zero-sum 2x2 matrix: Player 1 (Matcher) wins +1 on match; Player 2 (Mismatcher) wins +1 on mismatch.",
-        "No pure strategy Nash equilibrium exists."
+        "Player 1 earns H for a heads match, T for a tails match and zero for a mismatch. Player 2 earns the same reward on either mismatch and zero on a match."
       ],
       steps: [
-        "Let p = Prob(Player 1 plays Heads). Player 2's expected payoffs: E[U_2(Heads)] = -p + (1-p) = 1 - 2p; E[U_2(Tails)] = p - (1-p) = 2p - 1.",
-        "Player 1 chooses p to equalize Player 2's payoffs: 1 - 2p = 2p - 1 => 4p = 2 => p* = 0.5.",
-        "Symmetrically, Player 2 chooses q = Prob(Heads) such that Player 1 is indifferent: q* = 0.5.",
-        "Expected value of the game is exactly 0 for both players."
+        "Player 1 chooses heads half the time to make both of Player 2’s moves equally rewarding.",
+        "If Player 2 chooses heads with probability q, Player 1 earns qH from heads or (1 − q)T from tails.",
+        "The two are equal when q = T ÷ (H + T)."
       ],
-      conclusion: "Deliberate randomization is the only strategy that cannot be exploited by an intelligent rival."
+      conclusion: "When matching heads pays more, Player 2 plays heads less often."
     }
   },
 
@@ -454,22 +437,21 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
   // 20. The Centipede Paradox
   20: {
     role: "Sequential Player",
-    objective: "Pass the growing coin pot to multiply wealth across sequential rounds without getting betrayed",
-    intuitionDilemma: "Passing doubles the pot every turn. If both pass to the end, both walk away rich. But whoever takes the pot first gets slightly more than the other.",
-    equilibriumConcept: "Backward Induction Paradox (Rosenthal): Iterating backwards from the final round proves the unique SPNE is to Take on Round 1!",
-    policyIntervention: "Graduated withdrawal penalties, delayed escrow disbursement, and institutional loyalty bonuses.",
+    objective: "Choose when to end a six-turn shared project.",
+    intuitionDilemma: "Passing adds one point to both scores, but the other player can take the bonus next.",
+    equilibriumConcept: "On the last turn, taking gives 7 points instead of 6. Work backward from that choice to see why a pair of point-maximizing players who both anticipate this reasoning would stop on turn 1.",
+    policyIntervention: "Use the slider to replace that prediction with a chance that the other player passes on each turn.",
     formalProof: {
-      title: "Inductive Unraveling to Round 1",
+      title: "Scoring a six-turn project",
       assumptions: [
-        "Pot grows sequentially over T rounds. In round t, Player i can Pass (grows pot) or Take (gets 2^t, rival gets 2^(t-2))."
+        "You move first, on turns 1, 3 and 5. Each Pass adds 1 point to each score. Take ends play and gives the taker 2 extra points."
       ],
       steps: [
-        "Terminal round T: Player whose turn it is compares Take (high payoff) vs Pass (end of game). Take strictly dominates.",
-        "Round T-1: Player knows the opponent will Take in round T. Therefore, passing yields less than Taking immediately in round T-1.",
-        "Inductive hypothesis: If it is optimal to Take in round k+1, it is optimal to Take in round k.",
-        "By backward induction, Player 1 must Take at the very first node (t = 1)."
+        "Take on turn 1 for 2 points. If you pass and the other player takes on turn 2, you get 1 and they get 3.",
+        "If both pass first and you take on turn 3, you get 4. If the other player passes with probability q, planning to take on turn 3 earns (1 − q) × 1 + q × 4 on average.",
+        "Apply the same reasoning to later turns. If nobody takes, each gets 6."
       ],
-      conclusion: "Backward induction predicts immediate collapse, yet empirical human players cooperate for many rounds."
+      conclusion: "Passing is risky because the other player gets the next chance at the bonus. The best plan depends on how often you expect them to pass."
     }
   },
 
@@ -499,23 +481,21 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
   // 22. Hotelling Beach (Spatial)
   22: {
     role: "Storefront Location Planner",
-    objective: "Locate on a 1km beachfront [0, 1] to capture maximum walking bathers",
-    intuitionDilemma: "Spreading apart (locations 0.25 and 0.75) minimizes customer walking distance and maximizes social welfare, but each store wants to sneak toward the center to steal the other's customers.",
-    equilibriumConcept: "Principle of Minimum Differentiation: Both stores cluster at the exact center (x1 = x2 = 0.50).",
-    policyIntervention: "Municipal zoning laws, minimum commercial distance requirements, and environmental buffer zones.",
+    objective: "Pick a location on a 100 km beach to reach the most customers.",
+    intuitionDilemma: "Moving closer to the rival can win more customers, but customers may prefer the carts to be spread out.",
+    equilibriumConcept: "Customers go to the nearer cart. If both carts occupy the same place, each gets half of all customers.",
+    policyIntervention: "Put both carts at an end, then move one a single kilometer toward the center.",
     formalProof: {
-      title: "Centripetal Incentive to Median Cluster",
+      title: "Dividing the beach",
       assumptions: [
-        "Customers distributed uniformly on [0, 1]. Prices fixed. Customers visit closest store.",
-        "Store 1 at x1, Store 2 at x2 with x1 <= x2. Midpoint m = (x1 + x2) / 2."
+        "The beach runs from 0 to 100 km. Customers are spread evenly and both carts charge the same price."
       ],
       steps: [
-        "Store 1 market share: S_1 = m = (x1 + x2) / 2. Derivative with respect to x1: dS_1 / dx1 = 1/2 > 0.",
-        "Store 1 always gains market share by moving right toward Store 2, as long as x1 < x2.",
-        "Store 2 market share: S_2 = 1 - m = 1 - (x1 + x2)/2. dS_2 / dx2 = -1/2 < 0. Store 2 moves left toward Store 1.",
-        "The unique Nash equilibrium occurs when both locate at the median: x1* = x2* = 0.50."
+        "For distinct locations x and y, the customer halfway between them is at (x + y) ÷ 2.",
+        "The cart to the left gets everyone to the left of this boundary. The other gets everyone to the right.",
+        "At the same location they share customers equally. When both carts are at 50 km, moving either way reduces that cart’s share."
       ],
-      conclusion: "Strategic location competition eliminates product diversity, forcing identical centrist positioning."
+      conclusion: "Both at the center is a Nash equilibrium. Splitting demand equally away from the center need not be stable."
     }
   },
 
@@ -533,10 +513,9 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
         "Win front i if x_i > y_i. Objective: Win at least 2 out of 3 fronts."
       ],
       steps: [
-        "Profile A (Balanced: 33, 33, 34) is defeated by Profile B (Focused: 40, 40, 20), which wins fronts 1 and 2.",
-        "Profile B is defeated by Profile C (Targeted: 0, 50, 50), which wins fronts 2 and 3.",
-        "Profile C is defeated by Profile A (wins fronts 1 and 3).",
-        "Formally: Win relation is non-transitive (cyclic Rock-Paper-Scissors structure)."
+        "A balanced allocation A of (34, 33, 33) loses to B of (50, 50, 0) on fronts 1 and 2.",
+        "B loses to C of (51, 30, 19) on fronts 1 and 3.",
+        "A beats C on fronts 2 and 3. Each allocation beats one rival and loses to the other."
       ],
       conclusion: "Fixed troop distributions invite counter-concentration; defense requires strategic troop uncertainty."
     }
@@ -546,23 +525,20 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
   24: {
     role: "Offshore Oil Exploration Geologist",
     objective: "Bid for drilling rights where the true oil reserve value V is identical for all bidders, but signals are noisy",
-    intuitionDilemma: "If everyone estimates the tract's value and bids aggressively, the winner is simply the bidder who had the most overly optimistic error—leading to financial ruin!",
-    equilibriumConcept: "The Winner's Curse: Conditioning your bid on winning requires assuming your signal was the highest among all N bidders.",
-    policyIntervention: "Independent certified geological surveys, exploratory joint ventures, and disciplined bid haircuts.",
+    intuitionDilemma: "A bid based on an optimistic survey may win the lease for more than it is worth.",
+    equilibriumConcept: "The same lease has one true value for everyone. A survey is an estimate. The winning estimate may have been too high.",
+    policyIntervention: "Hold both bids fixed and vary the true value. Then change only your signal to see why the signal itself never changes the payout.",
     formalProof: {
-      title: "Bidding Haircut to Avert Winner's Curse",
+      title: "Winning and still losing money",
       assumptions: [
-        "Common value V ~ Uniform[0, V_max]. Each bidder receives noisy estimate X_i = V + epsilon_i.",
-        "Winning condition: Bidding highest implies X_i = max(X_1, ..., X_N) = X_(N)."
+        "Two bidders submit sealed bids. The winner pays their own bid. A tie gives each bidder an equal chance of winning."
       ],
       steps: [
-        "Naive bidding: Bidding E[V | X_i = x] results in winning only when X_i was the maximum noise error.",
-        "Expected value conditional on winning: E[V | X_i = max X_j] < E[V | X_i].",
-        "If you do not adjust for this selection bias, E[Profit | Win] = E[V | Win] - Bid < 0 (Winner's Curse).",
-        "Equilibrium bid function must condition on being the highest: b*(x) = E[V | X_1 = x, X_(2) = x].",
-        "This requires a severe discount (haircut) that deepens as the number of rival bidders N grows."
+        "A losing bid earns zero. A winning bid b earns the true value V minus b.",
+        "On a tie the expected profit is (V − b) ÷ 2.",
+        "For example, if the lease is worth $50 and the winning bid is $52, the winner loses $2, even if their survey suggested a value above $52."
       ],
-      conclusion: "The more competitors in a common-value auction, the more conservatively you must bid to avoid bankruptcy."
+      conclusion: "Winning can be a warning that your estimate was unusually optimistic. A fixed discount cannot guarantee a profit."
     }
   },
 
@@ -571,21 +547,19 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "Auction Contestant",
     objective: "Win a $1 bill in ascending bids, knowing the second-highest bidder must also pay their full bid",
     intuitionDilemma: "You bid $0.80 for $1.00. Rival bids $0.90. If you stop, you lose $0.80. If you bid $1.00, you break even. If rival bids $1.10, you bid $1.20 to lose $0.20 instead of $1.00!",
-    equilibriumConcept: "Sunk Cost Escalation Trap: Bidders bid far above the face value of the prize to minimize immediate losses.",
-    policyIntervention: "Hard pre-commitment stop-loss rules, entry qualification fees, and auctioneer transparency restrictions.",
+    equilibriumConcept: "Because both players pay, even the winner can lose money. The sliders compare two final bids.",
+    policyIntervention: "Hold the other bid fixed. Compare stopping at your current bid with bidding just enough to win.",
     formalProof: {
-      title: "Dynamic Programming of Sunk Cost Escalation",
+      title: "Adding up the costs",
       assumptions: [
-        "Item value V = $1. Current high bid b_H, second bid b_L with b_H > b_L.",
-        "Rule: Both top two bidders pay their bids; only high bidder receives V."
+        "The prize is $1. Both players pay their own bids. A tie splits the prize."
       ],
       steps: [
-        "Decision for second bidder at bid b_L: Pass (incur loss -b_L) vs. Raise to b_H + delta (prospective payoff V - (b_H + delta)).",
-        "Raising is locally rational if: V - (b_H + delta) > -b_L <=> b_H - b_L < V - delta.",
-        "Once both bids exceed V, bidders are no longer playing to gain profit, but to minimize losses: -b_L vs -(b_H + delta - V).",
-        "Since loss from raising (-$0.20) is less than loss from dropping out (-$1.00), bids escalate indefinitely."
+        "A higher bid b earns $1 − b. A lower bid b earns −b. A tied bid earns $0.50 − b.",
+        "The two payoffs add up to $1 minus both bids.",
+        "At $0.80 against $0.90, losing costs $0.80. Raising to $1 would break even if the other player stopped there."
       ],
-      conclusion: "The only rational move in a Dollar Auction is never to enter (b = 0) in the first place."
+      conclusion: "The rival could also raise. A move that reduces today’s loss can start another costly round."
     }
   },
 
@@ -594,21 +568,19 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "Airline Passenger with Damaged Luggage",
     objective: "Claim an integer valuation between $2 and $100 for identical damaged antique vases",
     intuitionDilemma: "If both claim $100, both receive $100. But if you claim $99, you get $99 + $2 reward = $101, while your rival gets $99 - $2 penalty = $97. Strict logic unravels down to $2!",
-    equilibriumConcept: "Iterated Elimination of Strictly Dominated Strategies: Unique Nash Equilibrium is ($2, $2). Human empirical play consistently clusters at ($98–$100).",
-    policyIntervention: "Standardized fixed reimbursement tables and higher compensation caps to eliminate competitive undercutting.",
+    equilibriumConcept: "When the bonus is greater than $1, either player can improve on a matching claim above $2 by claiming $1 less.",
+    policyIntervention: "Set the bonus to $1 and check when matching and undercutting pay the same.",
     formalProof: {
-      title: "Iterated Dominance Unraveling to Minimal Floor",
+      title: "What the lower claim earns",
       assumptions: [
-        "Claims x, y in {2, 3, ..., 100}. Reward/Penalty R >= 2.",
-        "Payoff to player claiming x: If x = y: x. If x < y: x + R. If x > y: y - R."
+        "Claims are whole dollars from $2 to $100. The bonus and penalty are the same amount R."
       ],
       steps: [
-        "Consider claim 100 vs claim 99: If rival plays 100: Payoff(99) = 101 > Payoff(100) = 100. If rival plays < 100: Claim 99 yields >= claim 100. Claim 100 is weakly dominated by 99.",
-        "Once 100 is eliminated, claim 99 is dominated by 98 by the identical argument.",
-        "Iterating across all integers from 100 down to 3 eliminates every strategy above 2.",
-        "The unique surviving profile by iterated dominance is (x* = 2, y* = 2)."
+        "Equal claims pay each person the stated amount. Otherwise the lower claim sets the base payment for both.",
+        "The lower claimant adds R and the higher claimant subtracts R.",
+        "Against a claim of x above $2, undercutting by $1 earns x − 1 + R. That beats matching if R > 1, and ties matching if R = 1."
       ],
-      conclusion: "Basu's paradox proves that hyper-rational backward induction can be disastrously ill-suited to human reality."
+      conclusion: "For R > 1 both claiming $2 is the only pure equilibrium. At R = 1 other matching claims can also be stable."
     }
   },
 
@@ -617,21 +589,19 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "Trawler Fleet Operations Director",
     objective: "Maximize annual catch profit without depleting the reproductive ocean fish biomass below collapse",
     intuitionDilemma: "Leaving fish in the ocean allows the stock to regenerate for next year. But fish you leave behind are simply caught today by rival fleets!",
-    equilibriumConcept: "Bioeconomic Open-Access Tragedy of the Commons: Fleet expansion continues until economic rent is completely dissipated.",
-    policyIntervention: "Individual Transferable Quotas (ITQs), marine protected reserve zones, and seasonal fleet limits.",
+    equilibriumConcept: "More boats reduce the stock available to both fleets. One fleet’s expansion can lower both fleets’ profits.",
+    policyIntervention: "Try a shared limit of six boats. Compare profits when each fleet controls three boats with a less equal split.",
     formalProof: {
-      title: "Gordon-Schaefer Bioeconomic Commons Model",
+      title: "From boats to profit",
       assumptions: [
-        "Biomass growth G(S) = r*S*(1 - S/K). Catch H = q*E*S where E is total fishing effort.",
-        "Revenue P*H, fishing cost c*E. Sustainable yield requires H = G(S)."
+        "The season starts with 100 tons of fish and each boat costs $8. The six-boat limit is an illustrative target."
       ],
       steps: [
-        "Open-access equilibrium: Boats enter until total industry profit is zero: Pi = P*q*E*S - c*E = 0 => S_open = c / (P*q).",
-        "Social optimum: Maximize joint resource rent: Max_E [ P*q*E*S(E) - c*E ].",
-        "FOC yields Maximum Economic Yield (MEY) stock: S_MEY = (K/2) + c/(2*P*q) > S_open.",
-        "Open access overfishes past the biological maximum sustainable yield, risking reproductive collapse."
+        "Subtract 6 tons per boat from the initial stock, stopping at zero.",
+        "Revenue per boat is $0.40 times the number of tons remaining.",
+        "Subtract the operating cost, multiply by that fleet’s number of boats and round to the nearest dollar."
       ],
-      conclusion: "Without property rights or ITQs, private competition drives self-sustaining natural assets to extinction."
+      conclusion: "The sliders show a single season. They cannot tell us exactly how fast a real fishery would recover."
     }
   },
 
@@ -640,22 +610,19 @@ export const PEDAGOGY_DATA: Record<number, GamePedagogy> = {
     role: "Used Car Buyer / Dealership Owner",
     objective: "Purchase used vehicles where sellers know true quality theta in [2000, 8000], but buyers only observe the market average",
     intuitionDilemma: "Buyers are willing to pay for average quality. But owners of high-quality 'peaches' refuse to sell at the average price, leaving only 'lemons' in the market!",
-    equilibriumConcept: "Adverse Selection Death Spiral: Information asymmetry eliminates high-quality trade, causing market unravelling.",
-    policyIntervention: "Lemon laws, mandatory vehicle inspection certifications (CARFAX), and dealer warranties.",
+    equilibriumConcept: "Only sellers whose values are covered by the offer are willing to sell. The quality of the available cars depends on that offer.",
+    policyIntervention: "Compare a single offer with the idea of inspecting a car before setting a price.",
     formalProof: {
-      title: "Akerlof's Adverse Selection Unraveling",
+      title: "Why the average matters",
       assumptions: [
-        "Car quality theta ~ Uniform[2000, 8000]. Seller valuation = theta; Buyer valuation = 1.2 * theta.",
-        "Sellers put cars on market iff offered price P >= theta."
+        "Seller values are uniformly distributed from $2,000 to $8,000. Each car is worth 20% more to the buyer than to the seller."
       ],
       steps: [
-        "At offered price P, only sellers with quality theta <= P supply cars.",
-        "Average quality of supplied cars: E[theta | theta <= P] = (2000 + P) / 2.",
-        "Buyer expected valuation for cars on the market: V_buyer = 1.2 * (2000 + P) / 2 = 1200 + 0.6 * P.",
-        "Buyers will trade only if V_buyer >= P <=> 1200 + 0.6 * P >= P <=> 1200 >= 0.4 * P <=> P <= 3000.",
-        "Any price P > 3000 causes buyers to lose money on average, removing all cars with quality > 3000 from the market."
+        "An offer P above $2,000 and below $8,000 brings in sellers with values from $2,000 to P. Their average value is ($2,000 + P) ÷ 2.",
+        "The buyer’s average value is 1.2 times that average. Subtracting P gives $1,200 − 0.4 × P. This reaches zero at $3,000.",
+        "At $8,000 or more everyone is willing to sell, but the buyer values the average car at just $6,000."
       ],
-      conclusion: "Asymmetric information acts as an implicit tax on quality, destroying mutually beneficial gains from trade."
+      conclusion: "A better selection can still be a worse deal. At an offer of $2,000 or less the model has no positive volume of trade."
     }
   }
 };

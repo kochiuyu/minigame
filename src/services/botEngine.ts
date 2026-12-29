@@ -18,6 +18,8 @@ export interface BotDecisionContext {
   history: RoundHistoryEntry[];
   botValuation?: number;
   studentValuation?: number;
+  // Set only when the rules let the bot observe the student's move.
+  observedMove?: string | number;
   currentNode?: number;
 }
 
@@ -833,9 +835,9 @@ export const AUCTION_BOTS: GameSpecificBot[] = [
     name: 'Spite (Minimax Competitor)',
     avatar: '🦂',
     title: 'Clearing Price Inflator',
-    tagline: 'Bids just below estimated value to make the winner pay maximum price.',
-    strategySummary: 'Bids aggressively near your estimated value to inflate the second-highest price you must pay to win.',
-    backstory: 'Spite cares about relative payoff rather than absolute profit. He knows that in a second-price auction, if you win, you pay the second-highest bid. By bidding aggressively ($6-$8), he forces you to pay an extortionate price.',
+    tagline: 'Bids $1 above this bot’s own value, up to $10.',
+    strategySummary: 'A higher bid can make you pay more to win. It also risks buying the item at a loss.',
+    backstory: 'Spite cares about the gap between your scores. The bot knows its own value and cannot see yours.',
     color: 'text-red-400',
     badgeBg: 'bg-red-950/40',
     badgeBorder: 'border-red-700/60',
@@ -846,11 +848,11 @@ export const AUCTION_BOTS: GameSpecificBot[] = [
     ],
     getAnticipationThought: () =>
       "If I cannot win profitably, I will ensure that YOU pay an extortionate clearing price for winning!",
-    decide: ({ studentValuation = 7 }) => {
-      const bid = Math.max(2, Math.min(10, Math.round(studentValuation - 1)));
+    decide: ({ botValuation = 6 }) => {
+      const bid = Math.min(10, botValuation + 1);
       return {
         action: bid,
-        rationale: `Spiteful Pricing: Bidding $${bid} to force you to pay near-full valuation if you win.`
+        rationale: `My value is $${botValuation}. I bid $${bid} to raise the price you pay if you win.`
       };
     }
   },
@@ -1308,6 +1310,14 @@ export const HAWK_DOVE_BOTS: GameSpecificBot[] = [
 // -------------------------------------------------------------
 // 8. ULTIMATUM BARGAINING BOTS (Game 16)
 // -------------------------------------------------------------
+function respondToOffer(move: string | number | undefined, minimum: number): BotDecision {
+  const offer = Number(move ?? 0);
+  return {
+    action: offer >= minimum ? 'Accept' : 'Reject',
+    rationale: `The offer is $${offer.toFixed(2)}. My minimum is $${minimum.toFixed(2)}.`,
+  };
+}
+
 export const ULTIMATUM_BOTS: GameSpecificBot[] = [
   {
     id: 'homo_economicus',
@@ -1315,8 +1325,8 @@ export const ULTIMATUM_BOTS: GameSpecificBot[] = [
     name: 'Homo Economicus (Rational Maximizer)',
     avatar: '🤖',
     title: 'Subgame-Perfect Rationalist',
-    tagline: 'Accepts ANY offer >= $1.00. Believes $1 > $0.',
-    strategySummary: 'Accepts any positive offer >= $1.00; follows pure backward induction ($1 is strictly better than $0).',
+    tagline: 'Accepts every positive offer.',
+    strategySummary: 'Accepts $0.50 or more. A positive amount is better for this bot than getting nothing.',
     backstory: 'Operates on strict backward induction logic. Any positive dollar amount ($1 or more) is strictly better than the $0 rejection payoff. He ignores pride, fairness, and inequality to maximize wealth.',
     color: 'text-blue-400',
     badgeBg: 'bg-blue-950/40',
@@ -1327,11 +1337,8 @@ export const ULTIMATUM_BOTS: GameSpecificBot[] = [
       { label: 'Spite Sensitivity', value: 0, color: 'bg-slate-600' }
     ],
     getAnticipationThought: () =>
-      "As long as you offer at least $1.00, I will accept. Rational agents never reject positive payoffs.",
-    decide: () => ({
-      action: 'Accept',
-      rationale: 'Subgame Perfection: Any positive offer (>= $1) strictly dominates $0 rejection.'
-    })
+      "I will accept any positive offer.",
+    decide: ({ observedMove }) => respondToOffer(observedMove, 0.5)
   },
   {
     id: 'equity_enforcer',
@@ -1340,8 +1347,8 @@ export const ULTIMATUM_BOTS: GameSpecificBot[] = [
     avatar: '⚖️',
     title: 'Strict Equality Champion',
     tagline: 'Rejects any offer below $4.50. Demands a fair split.',
-    strategySummary: 'Rejects any offer below $4.50; demands a fair 50/50 split of the $10 pie or vetoes the deal to $0.',
-    backstory: 'Justitia believes economic surplus should be divided equally between partners. If you offer less than $4.50, she gladly burns the entire $10 pie to $0 to teach you a moral lesson about greed.',
+    strategySummary: 'Accepts offers of $4.50 and above. A lower offer leaves both players with zero.',
+    backstory: 'Justitia likes an even split but will accept a little less than half.',
     color: 'text-emerald-400',
     badgeBg: 'bg-emerald-950/40',
     badgeBorder: 'border-emerald-700/60',
@@ -1352,10 +1359,7 @@ export const ULTIMATUM_BOTS: GameSpecificBot[] = [
     ],
     getAnticipationThought: () =>
       "I demand an egalitarian 50/50 division. Offer at least $4.50 or the deal will be vetoed.",
-    decide: () => ({
-      action: 'Accept',
-      rationale: 'Egalitarian Evaluation: Evaluates whether your proposal meets the $4.50 fairness threshold.'
-    })
+    decide: ({ observedMove }) => respondToOffer(observedMove, 4.5)
   },
   {
     id: 'spiteful_punisher',
@@ -1363,9 +1367,9 @@ export const ULTIMATUM_BOTS: GameSpecificBot[] = [
     name: 'Nemesis (Inequity Averse)',
     avatar: '🔥',
     title: 'Empirical Behavioral Benchmark',
-    tagline: 'Rejects offers below $3.00 out of spiteful indignation.',
-    strategySummary: 'Rejects offers below $3.00 (30% threshold), modeling human laboratory indignation against unfair splits.',
-    backstory: 'Reflects standard empirical findings from Güth et al. (1982). Humans exhibit strong negative reciprocity: offers under 30% ($3) trigger visceral insult and are rejected ~60-80% of the time in laboratory settings.',
+    tagline: 'Rejects offers below $3.',
+    strategySummary: 'Accepts $3 or more. A lower offer gives both players zero.',
+    backstory: 'Nemesis would give up a small amount to discourage an unfair split.',
     color: 'text-rose-400',
     badgeBg: 'bg-rose-950/40',
     badgeBorder: 'border-rose-700/60',
@@ -1376,10 +1380,7 @@ export const ULTIMATUM_BOTS: GameSpecificBot[] = [
     ],
     getAnticipationThought: () =>
       "Do not insult me with crumbs. Any proposal under $3.00 will be burned to $0 for both of us.",
-    decide: () => ({
-      action: 'Accept',
-      rationale: 'Empirical Threshold: Accepts fair or moderate proposals (>= $3.00); rejects exploitative low-balls.'
-    })
+    decide: ({ observedMove }) => respondToOffer(observedMove, 3)
   },
   {
     id: 'adaptive_negotiator',
@@ -1387,9 +1388,9 @@ export const ULTIMATUM_BOTS: GameSpecificBot[] = [
     name: 'Lex (Adaptive Responder)',
     avatar: '📊',
     title: 'Dynamic Reference-Point Responder',
-    tagline: 'Raises minimum acceptable offer if you low-ball repeatedly.',
-    strategySummary: 'Adapts acceptance threshold dynamically based on your historical offers (raises threshold if repeatedly low-balled).',
-    backstory: 'Lex anchors on your past proposals. If you start generous, he expects continued fairness (threshold $4.00). If you repeatedly push insulting offers, his tolerance evaporates and he demands higher concessions ($5.00) to close deals.',
+    tagline: 'Starts with a $2.50 minimum and can adjust to earlier offers.',
+    strategySummary: 'In this single round the bot accepts $2.50 or more.',
+    backstory: 'Lex starts with a modest request. A series of offers could change that expectation.',
     color: 'text-amber-400',
     badgeBg: 'bg-amber-950/40',
     badgeBorder: 'border-amber-700/60',
@@ -1400,15 +1401,15 @@ export const ULTIMATUM_BOTS: GameSpecificBot[] = [
     ],
     getAnticipationThought: (round, history) => {
       if (round === 1 || history.length === 0) {
-        return "I start with an open mind (threshold $3.50). My future standards will adapt to your generosity.";
+        return "My starting minimum is $2.50.";
       }
       const avg = history.reduce((sum, h) => sum + (Number(h.playerAction) || 0), 0) / history.length;
       return `Your average past offer is $${avg.toFixed(1)}. My threshold is calibrated dynamically to $${Math.max(3, Math.min(5, avg)).toFixed(1)}.`;
     },
-    decide: () => ({
-      action: 'Accept',
-      rationale: 'Adaptive Threshold: Evaluates offer against dynamic expectations formed from historical rounds.'
-    })
+    decide: ({ observedMove, history }) => {
+      const average = history.reduce((sum, h) => sum + Number(h.playerAction), 0) / Math.max(1, history.length);
+      return respondToOffer(observedMove, history.length ? Math.max(3, Math.min(5, average)) : 2.5);
+    }
   }
 ];
 
@@ -1825,14 +1826,12 @@ export const TRUST_GAME_BOTS: GameSpecificBot[] = [
       }
       return "I will continue to split the tripled pool equally (1.5x returned), honoring your trust with fair surplus sharing.";
     },
-    decide: ({ history }) => {
-      // In Trust game, the player's action is sent in current round or passed via context
-      const lastAction = history.length > 0 ? Number(history[history.length - 1].playerAction) : 5;
-      const sent = lastAction;
+    decide: ({ observedMove }) => {
+      const sent = Number(observedMove ?? 5);
       const returned = Math.round(sent * 1.5 * 10) / 10;
       return {
         action: returned,
-        rationale: `Fair Split: Received ${sent} pts (tripled to ${sent * 3}). Returning 50% (${returned} pts) so both profit +${(sent * 0.5).toFixed(1)}.`
+        rationale: `You sent ${sent} points. I split the tripled amount of ${sent * 3} points evenly and returned ${returned}.`
       };
     }
   },
@@ -1856,8 +1855,8 @@ export const TRUST_GAME_BOTS: GameSpecificBot[] = [
     getAnticipationThought: () => {
       return "Standard economic rationality says I should keep all tripled tokens ($0 returned). Trust me at your own peril!";
     },
-    decide: ({ history }) => {
-      const sent = history.length > 0 ? Number(history[history.length - 1].playerAction) : 5;
+    decide: ({ observedMove }) => {
+      const sent = Number(observedMove ?? 5);
       return {
         action: 0,
         rationale: `Subgame Perfection: Kept all ${sent * 3} tripled tokens. In single-shot extensive form, returning > 0 is strictly dominated.`
@@ -1884,8 +1883,8 @@ export const TRUST_GAME_BOTS: GameSpecificBot[] = [
     getAnticipationThought: () => {
       return "Send 5 or more tokens to prove your trust, and I will return 2x your investment (100% net profit)! Send under 5, and I only refund principal (1x).";
     },
-    decide: ({ history }) => {
-      const sent = history.length > 0 ? Number(history[history.length - 1].playerAction) : 5;
+    decide: ({ observedMove }) => {
+      const sent = Number(observedMove ?? 5);
       const returned = sent >= 5 ? sent * 2 : sent * 1;
       return {
         action: returned,
@@ -1917,8 +1916,8 @@ export const TRUST_GAME_BOTS: GameSpecificBot[] = [
       const avg = history.reduce((sum, h) => sum + (Number(h.playerAction) || 0), 0) / history.length;
       return `Your average investment is ${avg.toFixed(1)} pts. Maintain high trust for premium returns!`;
     },
-    decide: ({ history }) => {
-      const sent = history.length > 0 ? Number(history[history.length - 1].playerAction) : 5;
+    decide: ({ observedMove }) => {
+      const sent = Number(observedMove ?? 5);
       let multiplier = 1.4;
       if (sent >= 7) multiplier = 1.7;
       else if (sent <= 3) multiplier = 0.5;
@@ -1942,7 +1941,7 @@ export const CENTIPEDE_BOTS: GameSpecificBot[] = [
     avatar: '🛑',
     title: 'Takes at First Chance',
     tagline: 'Zero chooses Take whenever it gets a turn, ending the game.',
-    strategySummary: 'Always takes the pot at the first opportunity (Node 2, 4, or 6). Executes strict backward induction (SPNE) with zero trust extended.',
+    strategySummary: 'Takes the 2-point bonus at the first opportunity. Every earlier pass has already earned each player 1 point.',
     backstory: 'Guided by textbook non-cooperative game theory. Zero assumes that in the subgame perfect Nash equilibrium (SPNE), any rational opponent will eventually Take. Therefore, Zero preemptively Takes at Node 2 (or any node he reaches) to lock in the larger payoff before you can defect.',
     color: 'text-rose-400',
     badgeBg: 'bg-rose-950/40',
@@ -1974,8 +1973,8 @@ export const CENTIPEDE_BOTS: GameSpecificBot[] = [
     name: 'Echo (Tit-for-Tat)',
     avatar: '🤝',
     title: 'Conditional Reciprocator',
-    tagline: 'Passes to grow the pot as long as you pass; only defects at the terminal node or in retaliation.',
-    strategySummary: 'Passes at Nodes 2 and 4 to expand the joint pot as long as you pass; takes at Node 6 or retaliates if repeatedly betrayed.',
+    tagline: 'Passes on turns 2 and 4, then takes on turn 6.',
+    strategySummary: 'Keeps the project going twice before taking the 2-point bonus on the last turn.',
     backstory: 'Believes mutual trust unlocks enormous collective wealth. Echo passes at Node 2 and Node 4 to escalate the pot, only taking at the final decision Node 6 (or early if you repeatedly defected at Node 1 in previous matches).',
     color: 'text-blue-400',
     badgeBg: 'bg-blue-950/40',
@@ -2023,8 +2022,8 @@ export const CENTIPEDE_BOTS: GameSpecificBot[] = [
     name: 'Palfrey (Behavioral Economist)',
     avatar: '🧪',
     title: 'Behavioral Economist (Sometimes Passes)',
-    tagline: 'A behavioral economist who sometimes passes to test mutual trust, calibrated to human laboratory data.',
-    strategySummary: 'Calibrated to human laboratory trials: passes with 80% probability at Node 2, 45% at Node 4, and 15% at Node 6 to test cooperation.',
+    tagline: 'Gets more likely to take as the project goes on.',
+    strategySummary: 'The chance of passing is 80% on turn 2, 45% on turn 4 and 15% on turn 6.',
     backstory: 'Modeled after experimental findings by behavioral economists McKelvey & Palfrey (1992). Unlike strict game theory bots, Palfrey knows real humans rarely defect immediately. Palfrey sometimes passes (80% at Node 2, 45% at Node 4, 15% at Node 6) to test cooperation before taking.',
     color: 'text-amber-400',
     badgeBg: 'bg-amber-950/40',
@@ -2077,9 +2076,7 @@ export const LAUNCH_WAIT_BOTS: GameSpecificBot[] = [
       { label: 'Irrational Spite', value: 0, color: 'bg-slate-600' }
     ],
     getAnticipationThought: () => 'I analyze terminal nodes first and fold back the game tree.',
-    decide: ({ history }) => {
-      // If student is First Mover and played 'Launch'
-      const lastPlayerAction = history.length > 0 ? history[history.length - 1].playerAction : 'Launch';
+    decide: ({ observedMove: lastPlayerAction }) => {
       if (lastPlayerAction === 'Wait') {
         return {
           action: 'Enter',
@@ -2110,8 +2107,7 @@ export const LAUNCH_WAIT_BOTS: GameSpecificBot[] = [
       { label: 'Opportunism', value: 50, color: 'bg-amber-500' }
     ],
     getAnticipationThought: () => 'If you claim the market first, I will not contest it.',
-    decide: ({ history }) => {
-      const lastPlayerAction = history.length > 0 ? history[history.length - 1].playerAction : 'Launch';
+    decide: ({ observedMove: lastPlayerAction }) => {
       if (lastPlayerAction === 'Launch') {
         return {
           action: 'Stay Out',
@@ -2322,24 +2318,23 @@ export const ENTRY_DETERRENCE_BOTS: GameSpecificBot[] = [
   {
     id: 'credible_incumbent',
     gameId: 5,
-    name: 'Fortress (Sunk Cost Deterrent)',
+    name: 'Fortress (Cautious Entrant)',
     avatar: '🏰',
-    title: 'Irreversible Commitment Incumbent',
-    tagline: 'Always Commits irreversible capacity to make retaliation credible and deter entry.',
-    strategySummary: 'As Incumbent, burns flexibility and commits capital. Rivals calculate that entering leads to a price war (-2) and stay out (0).',
-    backstory: 'Fortress follows Thomas Schelling strategic commitment doctrine: sinking costs turns empty threats into credible deterrence.',
+    title: 'Cautious rival',
+    tagline: 'Stays out to avoid the cost of a price war.',
+    strategySummary: 'This rival stays out whether you commit or stay flexible.',
+    backstory: 'Fortress puts avoiding conflict ahead of potential profit.',
     color: 'text-indigo-400',
     badgeBg: 'bg-indigo-950/40',
     badgeBorder: 'border-indigo-700/60',
     gauges: [
-      { label: 'Commitment Credibility', value: 100, color: 'bg-indigo-500' },
-      { label: 'Deterrence Success', value: 95, color: 'bg-emerald-500' },
-      { label: 'Flexibility', value: 0, color: 'bg-slate-600' }
+      { label: 'Caution', value: 100, color: 'bg-indigo-500' },
+      { label: 'Risk tolerance', value: 0, color: 'bg-slate-600' }
     ],
-    getAnticipationThought: () => 'An irreversible commitment removes all temptation to back down.',
+    getAnticipationThought: () => 'I prefer to avoid a price war.',
     decide: () => ({
-      action: 'Commit',
-      rationale: 'Strategic Commitment: Invested heavily in irreversible capacity to credibly deter rival entry (+4 monopoly payoff).'
+      action: 'Stay Out',
+      rationale: 'I chose to stay out. That earns me zero and avoids the risk of a loss.'
     })
   },
   {
@@ -2360,8 +2355,7 @@ export const ENTRY_DETERRENCE_BOTS: GameSpecificBot[] = [
       { label: 'Bluff Susceptibility', value: 0, color: 'bg-slate-600' }
     ],
     getAnticipationThought: () => 'Did you actually sink the capital, or is your threat a bluff?',
-    decide: ({ history }) => {
-      const incumbentAction = history.length > 0 ? history[history.length - 1].playerAction : 'Commit';
+    decide: ({ observedMove: incumbentAction }) => {
       if (incumbentAction === 'Commit') {
         return {
           action: 'Stay Out',
@@ -2568,9 +2562,9 @@ export const COSTLY_SIGNALING_BOTS: GameSpecificBot[] = [
     name: 'Veritas (Separating Auditor)',
     avatar: '🔬',
     title: 'Spence Credential Auditor',
-    tagline: 'Trusts if and only if the seller sent a costly signal. Single-crossing property separates types.',
-    strategySummary: 'Separating equilibrium strategy: knows that low-quality sellers cannot afford the signal cost ($5 vs $2). Trusts signaled goods, rejects unsignaled goods.',
-    backstory: 'Veritas applies Michael Spence signaling model: signals are credible solely because high-quality types bear lower costs.',
+    tagline: 'Buys only if you offer a warranty.',
+    strategySummary: 'This buyer trusts a seller who pays for a warranty. Either type of seller can pay for one.',
+    backstory: 'Veritas looks for a costly sign of quality. A warranty costs more for a low-quality product.',
     color: 'text-indigo-400',
     badgeBg: 'bg-indigo-950/40',
     badgeBorder: 'border-indigo-700/60',
@@ -2580,17 +2574,17 @@ export const COSTLY_SIGNALING_BOTS: GameSpecificBot[] = [
       { label: 'Cheap Talk Immunity', value: 100, color: 'bg-blue-500' }
     ],
     getAnticipationThought: () => 'Talk is cheap. Only an investment that costs low-quality types more is believable.',
-    decide: ({ history }) => {
-      const didSignal = history.length > 0 ? history[history.length - 1].playerAction === 'Yes (Costly)' : true;
+    decide: ({ observedMove }) => {
+      const didSignal = observedMove === 'Yes (Costly)';
       if (didSignal) {
         return {
           action: 'Trust',
-          rationale: 'Seller sent costly signal: High-quality types face lower cost. Separating equilibrium confirmed -> Trust!'
+          rationale: 'I saw the costly signal. This strategy trusts a seller who pays to signal.',
         };
       }
       return {
         action: "Don't Trust",
-        rationale: 'No costly signal sent: Without verification, lemons crowd out high quality (Akerlof effect) -> Do Not Trust.'
+        rationale: 'Without a warranty I decided against buying.'
       };
     }
   },
@@ -2601,7 +2595,7 @@ export const COSTLY_SIGNALING_BOTS: GameSpecificBot[] = [
     avatar: '🛡️',
     title: 'Adverse Selection Avoider',
     tagline: 'High skepticism. Only trusts with a costly signal, and even then verifies quality rigorously.',
-    strategySummary: 'Expects adverse selection everywhere. Never trusts unsignaled sellers.',
+    strategySummary: 'Never buys without a warranty. With a warranty, this bot buys 85% of the time.',
     backstory: 'Cynic was burned in used car markets. Without certified warranties, he assumes everything is a lemon.',
     color: 'text-rose-400',
     badgeBg: 'bg-rose-950/40',
@@ -2612,8 +2606,8 @@ export const COSTLY_SIGNALING_BOTS: GameSpecificBot[] = [
       { label: 'Trust Propensity', value: 25, color: 'bg-slate-600' }
     ],
     getAnticipationThought: () => 'Used car markets collapse into lemons if buyers are gullible.',
-    decide: ({ history }) => {
-      const didSignal = history.length > 0 ? history[history.length - 1].playerAction === 'Yes (Costly)' : false;
+    decide: ({ observedMove }) => {
+      const didSignal = observedMove === 'Yes (Costly)';
       if (didSignal && Math.random() < 0.85) {
         return {
           action: 'Trust',
@@ -2622,7 +2616,7 @@ export const COSTLY_SIGNALING_BOTS: GameSpecificBot[] = [
       }
       return {
         action: "Don't Trust",
-        rationale: 'Unverified offering: Refusing to buy to avoid the lemon market trap.'
+        rationale: didSignal ? 'Even with a signal, this cautious buyer sometimes declines.' : 'I saw no signal and decided against buying.',
       };
     }
   },
@@ -2994,12 +2988,12 @@ export const DOLLAR_AUCTION_BOTS: GameSpecificBot[] = [
       { label: 'Rational Exit Discipline', value: 10, color: 'bg-slate-600' }
     ],
     getAnticipationThought: () => 'I have already committed money! If I fold now, my past bid is completely lost.',
-    decide: ({ studentValuation: playerBid }) => {
-      const pBid = playerBid !== undefined ? playerBid : 0.5;
+    decide: ({ observedMove }) => {
+      const pBid = Number(observedMove ?? 0.5);
       const myBid = Math.min(2.0, Math.round((pBid + 0.1) * 100) / 100);
       return {
         action: myBid,
-        rationale: `Escalation heuristic: Outbid by $${pBid.toFixed(2)}, counter-bidding $${myBid.toFixed(2)} to minimize loss.`
+        rationale: `I try to raise the bid by $0.10 up to my $2 limit. My bid is $${myBid.toFixed(2)}.`
       };
     }
   },
@@ -3021,8 +3015,8 @@ export const DOLLAR_AUCTION_BOTS: GameSpecificBot[] = [
       { label: 'Emotional Stubbornness', value: 5, color: 'bg-slate-600' }
     ],
     getAnticipationThought: () => 'A $1 bill is worth at most $1.00. I will not pay more than $0.60 under any circumstances.',
-    decide: ({ studentValuation: playerBid }) => {
-      const pBid = playerBid !== undefined ? playerBid : 0.5;
+    decide: ({ observedMove }) => {
+      const pBid = Number(observedMove ?? 0.5);
       const myBid = pBid < 0.6 ? Math.round((pBid + 0.1) * 100) / 100 : 0.5;
       return {
         action: myBid,
@@ -3233,8 +3227,8 @@ export const LEMONS_MARKET_BOTS: GameSpecificBot[] = [
       { label: 'Desperation to Sell', value: 5, color: 'bg-slate-600' }
     ],
     getAnticipationThought: () => 'My car is flawless. I know its worth and will not accept a discounted lemon price.',
-    decide: ({ studentValuation: buyerOffer }) => {
-      const offer = buyerOffer !== undefined ? buyerOffer : 5000;
+    decide: ({ observedMove }) => {
+      const offer = Number(observedMove ?? 5000);
       const accept = offer >= 7500;
       return {
         action: accept ? 'Accept ($7,500 Peach Sold)' : 'Reject (Withdrew Peach from Market)',
@@ -3262,8 +3256,8 @@ export const LEMONS_MARKET_BOTS: GameSpecificBot[] = [
       { label: 'Warranty Credibility', value: 4, color: 'bg-slate-600' }
     ],
     getAnticipationThought: () => 'As long as buyers do not inspect the engine, I will happily offload this clunker.',
-    decide: ({ studentValuation: buyerOffer }) => {
-      const offer = buyerOffer !== undefined ? buyerOffer : 5000;
+    decide: ({ observedMove }) => {
+      const offer = Number(observedMove ?? 5000);
       const accept = offer >= 2500;
       return {
         action: accept ? 'Accept ($2,200 Lemon Dumped)' : 'Reject',
@@ -3291,8 +3285,8 @@ export const LEMONS_MARKET_BOTS: GameSpecificBot[] = [
       { label: 'Lemon Risk', value: 10, color: 'bg-slate-600' }
     ],
     getAnticipationThought: () => 'A credible warranty separates genuine quality from defective inventory.',
-    decide: ({ studentValuation: buyerOffer }) => {
-      const offer = buyerOffer !== undefined ? buyerOffer : 5000;
+    decide: ({ observedMove }) => {
+      const offer = Number(observedMove ?? 5000);
       const accept = offer >= 6000;
       return {
         action: accept ? 'Accept (Certified Peach with Warranty)' : 'Reject',

@@ -22,7 +22,7 @@
   body {
     background-color: var(--lab-canvas);
     color: #f8fafc;
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
     letter-spacing: -0.005em;
   }
 
@@ -88,6 +88,48 @@
     border: 2px solid #090d16;
     box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
     transition: transform 150ms ease, background-color 150ms ease;
+  }
+}
+
+/* Keep the track compact and the hit area easy to reach by touch. */
+input[type="range"] {
+  min-height: 2rem;
+  max-width: 100%;
+}
+
+:is(button, a, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--lab-accent-bright);
+  outline-offset: 2px;
+  scroll-margin-block: 5rem 1rem;
+}
+
+.solo-lesson [aria-pressed] {
+  overflow-wrap: anywhere;
+}
+
+.solo-lesson button:not(:disabled) {
+  cursor: pointer;
+}
+
+@media (max-width: 639px) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, textarea {
+    font-size: 16px;
+  }
+
+  .solo-lesson fieldset [aria-pressed] {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 0.75rem;
+    gap: 0.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

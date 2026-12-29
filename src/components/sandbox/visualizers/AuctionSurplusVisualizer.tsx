@@ -1,4 +1,5 @@
 import React from 'react';
+import { auctionBids, auctionPreview, profitText } from '../missionEngine';
 
 interface AuctionSurplusVisualizerProps {
   isSecondPrice?: boolean;
@@ -15,175 +16,50 @@ export const AuctionSurplusVisualizer: React.FC<AuctionSurplusVisualizerProps> =
   trueValuation,
   competitorBid = 6,
   maxBidRange = 12,
-  title = "Auction Expected Profit Curve"
+  title = 'Profit at each possible bid',
 }) => {
-  const width = 280;
-  const height = 200;
-  const padding = 34;
-  const graphW = width - padding * 2;
-  const graphH = height - padding * 2;
-
-  // Generate curve points for bid from 0 to maxBidRange
-  const steps = 30;
-  const curvePoints: Array<{ bid: number; profit: number }> = [];
-
-  for (let i = 0; i <= steps; i++) {
-    const b = (i / steps) * maxBidRange;
-    let profit = 0;
-    if (isSecondPrice) {
-      // In 2nd price: if b > competitorBid, you win and pay competitorBid
-      // E[profit] = (win probability) * (v - competitorBid)
-      const winProb = Math.min(1, Math.max(0, b / maxBidRange));
-      profit = winProb * (trueValuation - competitorBid);
-    } else {
-      // In 1st price: if b wins, profit is (v - b)
-      const winProb = Math.min(1, Math.max(0, b / maxBidRange));
-      profit = winProb * (trueValuation - b);
-    }
-    curvePoints.push({ bid: b, profit });
-  }
-
-  const maxProfit = Math.max(...curvePoints.map(p => p.profit), 4);
-  const minProfit = Math.min(...curvePoints.map(p => p.profit), -2);
-  const profitRange = (maxProfit - minProfit) || 1;
-
-  const toSvgX = (b: number) => padding + (b / maxBidRange) * graphW;
-  const toSvgY = (p: number) => height - padding - ((p - minProfit) / profitRange) * graphH;
-
-  const currentProfit = isSecondPrice
-    ? myBid > competitorBid ? trueValuation - competitorBid : 0
-    : myBid > competitorBid ? trueValuation - myBid : 0;
-
-  const optimalBid = isSecondPrice ? trueValuation : trueValuation * 0.75;
-
-  const pathD = curvePoints
-    .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${toSvgX(pt.bid).toFixed(1)} ${toSvgY(pt.profit).toFixed(1)}`)
-    .join(' ');
-
+  const bids = auctionBids(trueValuation, competitorBid, isSecondPrice, maxBidRange);
+  const current = auctionPreview(trueValuation, myBid, competitorBid, isSecondPrice);
+  const highest = Math.max(1, ...bids.map(item => Math.ceil(item.profit)));
+  const lowest = Math.min(0, ...bids.map(item => Math.floor(item.profit)));
+  const x = (bid: number) => 48 + 296 * bid / maxBidRange;
+  const y = (profit: number) => 18 + 132 * (highest - profit) / (highest - lowest);
+  const baseline = y(0);
+  const ticks = lowest === 0 ? [highest, 0] : [highest, 0, lowest];
+  const description = `Rival bid $${competitorBid.toFixed(2)}. Your bid of $${myBid.toFixed(2)} gives ${profitText(current.profit)} ${current.outcome === 'Tied' ? 'expected ' : ''}profit. ` +
+    (isSecondPrice ? 'All bids above the rival pay the same price.' : 'Higher winning bids reduce your profit.');
   return (
-    <div className="bg-slate-950 p-3 sm:p-4 rounded-2xl border border-slate-800 flex flex-col items-center select-none shadow-lg w-full">
-      <div className="flex items-center justify-between w-full border-b border-slate-800/80 pb-2 mb-2">
-        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-          <span>📈</span>
-          <span>{title}</span>
-        </span>
-        <span className={`text-[10px] font-mono font-bold ${currentProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-          Profit: {currentProfit >= 0 ? `+$${currentProfit.toFixed(2)}` : `-$${Math.abs(currentProfit).toFixed(2)}`}
-        </span>
-      </div>
-
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full max-w-[340px] aspect-[280/200] overflow-visible">
-        {/* Zero profit line */}
-        <line
-          x1={padding}
-          y1={toSvgY(0)}
-          x2={width - padding}
-          y2={toSvgY(0)}
-          stroke="#475569"
-          strokeWidth="1.5"
-          strokeDasharray="3 3"
-          className="transition-all duration-300 ease-out"
-        />
-
-        {/* Profit Curve */}
-        <path
-          d={pathD}
-          fill="none"
-          stroke="#38bdf8"
-          strokeWidth="2.5"
-          className="transition-all duration-300 ease-out"
-        />
-
-        {/* Competitor bid threshold line */}
-        <line
-          x1={toSvgX(competitorBid)}
-          y1={padding}
-          x2={toSvgX(competitorBid)}
-          y2={height - padding}
-          stroke="#94a3b8"
-          strokeWidth="1"
-          strokeDasharray="2 2"
-          className="transition-all duration-300 ease-out"
-        />
-        <text
-          x={toSvgX(competitorBid)}
-          y={padding - 4}
-          fontSize="8"
-          fill="#94a3b8"
-          textAnchor="middle"
-          fontFamily="monospace"
-          className="transition-all duration-300 ease-out"
-        >
-          Rival: ${competitorBid}
-        </text>
-
-        {/* True valuation line */}
-        <line
-          x1={toSvgX(trueValuation)}
-          y1={padding}
-          x2={toSvgX(trueValuation)}
-          y2={height - padding}
-          stroke="#10b981"
-          strokeWidth="1.5"
-          strokeDasharray="2 2"
-          className="transition-all duration-300 ease-out"
-        />
-        <text
-          x={toSvgX(trueValuation)}
-          y={height - 12}
-          fontSize="8.5"
-          fill="#10b981"
-          textAnchor="middle"
-          fontFamily="monospace"
-          fontWeight="bold"
-          className="transition-all duration-300 ease-out"
-        >
-          Val: ${trueValuation}
-        </text>
-
-        {/* Active Player Bid Point */}
-        <circle
-          cx={toSvgX(myBid)}
-          cy={toSvgY(currentProfit)}
-          r="7"
-          fill={currentProfit >= 0 ? '#38bdf8' : '#ef4444'}
-          stroke="#ffffff"
-          strokeWidth="2"
-          className="transition-all duration-300 ease-out"
-        />
-        <text
-          x={toSvgX(myBid)}
-          y={toSvgY(currentProfit) - 10}
-          fontSize="9"
-          fontFamily="monospace"
-          fontWeight="bold"
-          textAnchor="middle"
-          fill="#ffffff"
-          className="transition-all duration-300 ease-out"
-        >
-          Your Bid: ${myBid.toFixed(1)}
-        </text>
-
-        {/* Optimal Bid Peak */}
-        <text
-          x={toSvgX(optimalBid)}
-          y={toSvgY(maxProfit) - 6}
-          fontSize="8"
-          fill="#fbbf24"
-          textAnchor="middle"
-          fontFamily="monospace"
-          fontWeight="bold"
-          className="transition-all duration-300 ease-out"
-        >
-          ★ Optimal: ${optimalBid.toFixed(1)}
-        </text>
+    <figure className="rounded-xl border border-slate-700/80 p-3 sm:p-4 bg-slate-900/80 space-y-2">
+      <figcaption className="font-semibold text-sm text-slate-100">{title}</figcaption>
+      <p className="text-sm leading-snug text-slate-300">Hold the rival at ${competitorBid.toFixed(2)}. Each bar is one possible bid.</p>
+      <svg role="img" aria-label={description} viewBox="0 0 360 184" className="w-full">
+        {ticks.map(tick => (
+          <g key={tick}>
+            <line x1="40" x2="352" y1={y(tick)} y2={y(tick)} stroke={tick === 0 ? '#94a3b8' : '#334155'} />
+            <text x="35" y={y(tick) + 4} textAnchor="end" fill="#cbd5e1" fontSize="12">
+              {tick < 0 ? '−' : ''}${Math.abs(tick)}
+            </text>
+          </g>
+        ))}
+        <line x1={x(competitorBid)} x2={x(competitorBid)} y1="6" y2="158" stroke="#fbbf24" strokeWidth="2" strokeDasharray="4 3" />
+        {bids.map(({ bid, profit }) => (
+          <rect key={bid} x={x(bid) - 4} width="8" rx="2"
+            y={profit === 0 ? baseline - 1.5 : Math.min(baseline, y(profit))}
+            height={Math.max(3, Math.abs(baseline - y(profit)))}
+            fill={profit > 0 ? '#34d399' : profit < 0 ? '#fb7185' : '#94a3b8'}>
+            <title>Bid ${bid.toFixed(2)}, profit {profitText(profit)}</title>
+          </rect>
+        ))}
+        <circle cx={x(myBid)} cy={y(current.profit)} r="5.5" stroke="#0f172a" strokeWidth="2" fill="#7dd3fc" />
+        {Array.from({ length: 5 }, (_, i) => i * maxBidRange / 4).map(bid => (
+          <text key={bid} x={x(bid)} y="176" fontSize="13" textAnchor="middle" fill="#cbd5e1">${bid}</text>
+        ))}
       </svg>
-
-      <div className="flex items-center justify-between w-full text-[10px] text-slate-400 font-mono pt-1 border-t border-slate-900 mt-1">
-        <span>$0 Min Bid</span>
-        <span className="text-emerald-400 font-bold">Optimal Bid: ${optimalBid.toFixed(2)}</span>
-        <span>${maxBidRange} Cap</span>
+      <div className="flex gap-x-4 gap-y-1 flex-wrap items-center text-xs text-slate-300">
+        <span className="inline-flex gap-1.5 items-center"><span className="w-2.5 h-2.5 rounded-full bg-sky-300" />Your bid</span>
+        <span className="inline-flex gap-1.5 items-center"><span className="h-3 border-l-2 border-dashed border-amber-400" />Rival bid</span>
       </div>
-    </div>
+      <p className="text-sm text-slate-300">Ties give you a 50% chance of winning, so the graph counts half the profit or loss.</p>
+    </figure>
   );
 };

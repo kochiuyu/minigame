@@ -3,6 +3,7 @@ import { gameFor, summarizeClass, summarizePeople, summarizePerson } from '../li
 import type { ClassScore, MatchResult, RoundArchive, RoundSummary } from '../liveMatch';
 import { buildReportCsv } from '../reportExport';
 import { CentipedeTree } from './CentipedeTree';
+import { formatUnit, pluralWord } from '../data/glossaryData';
 
 function score(value: number | null | undefined): string {
   return value == null ? '—' : value.toFixed(1);
@@ -20,10 +21,10 @@ export function RoundAnalysis({ summary, personal, archive, studentView = false 
     <div>
       <h3 className="text-lg font-bold">Round {summary.round} · {game.title}</h3>
       <p className="text-sm text-slate-300">{summary.gameId === 11
-        ? `${summary.submitted} guesses · Class average ${score(summary.beauty?.average)} · Target ${score(summary.beauty?.target)} · ${summary.beauty?.winners || 0} closest guess${summary.beauty?.winners === 1 ? '' : 'es'}`
+        ? `${formatUnit(summary.submitted, 'guess', 'guesses')} · Class average ${score(summary.beauty?.average)} · Target ${score(summary.beauty?.target)} · ${summary.beauty?.winners || 0} closest guess${summary.beauty?.winners === 1 ? '' : 'es'}`
         : summary.gameId === 12
-        ? `${summary.submitted} contributed · ${summary.studentGroups || 0} groups · ${summary.botSeats || 0} bot seats${summary.fallbacks ? ` (${summary.fallbacks} filled for missing students)` : ''} · Average contribution ${score(summary.averageContribution)} · Average pool ${score(summary.averagePool)}`
-        : `${summary.submitted} ${summary.gameId === 20 || summary.gameId === 6 ? 'played' : 'submitted'} · ${summary.studentPairs} completed student pairs · ${summary.botMatches} bot matches${summary.fallbacks ? ` · ${summary.fallbacks} bot fallbacks` : ''}${summary.gameId === 19 ? ` · Average return ${score(summary.averageReturn)}` : ''}`} · Average student score {score(summary.averagePoints)}</p>
+        ? `${summary.submitted} contributed · ${formatUnit(summary.studentGroups || 0, 'group')} · ${formatUnit(summary.botSeats || 0, 'bot seat')}${summary.fallbacks ? ` (${summary.fallbacks} filled for missing students)` : ''} · Average contribution ${score(summary.averageContribution)} · Average pool ${score(summary.averagePool)}`
+        : `${summary.submitted} ${summary.gameId === 20 || summary.gameId === 6 ? 'played' : 'submitted'} · ${formatUnit(summary.studentPairs, 'completed student pair')} · ${formatUnit(summary.botMatches, 'bot match', 'bot matches')}${summary.fallbacks ? ` · ${formatUnit(summary.fallbacks, 'bot fallback')}` : ''}${summary.gameId === 19 ? ` · Average return ${score(summary.averageReturn)}` : ''}`} · Average student score {score(summary.averagePoints)}</p>
     </div>
     <details className="rounded-lg border border-slate-700">
       <summary className="cursor-pointer px-3 py-2 font-semibold">Choice chart and outcomes</summary>
@@ -55,7 +56,7 @@ export function RoundAnalysis({ summary, personal, archive, studentView = false 
         <p>{personal.beauty.winner ? 'Your guess was closest.' : 'Another guess was closer.'} You earned <strong className="text-slate-100">{personal.ownPoints} {personal.ownPoints === 1 ? 'point' : 'points'}</strong>.</p>
       </div> : personal?.group ? <div className="mt-2 space-y-1 text-sm text-slate-300">
         <p>You {personal.ownChoice.toLowerCase().replace('contribute', 'contributed')} points. The group pool was {personal.group.totalContribution}; your share was {score(personal.group.totalContribution * 0.4)} points.</p>
-        <p>You earned <strong className="text-slate-100">{score(personal.ownPoints)} points</strong>. Your group included {personal.group.classmates} other students and {personal.group.bots} random bots.</p>
+        <p>You earned <strong className="text-slate-100">{score(personal.ownPoints)} points</strong>. Your group included {formatUnit(personal.group.classmates, 'other student')} and {formatUnit(personal.group.bots, 'random bot')}.</p>
       </div> : personal ? <table className="mt-2 w-full text-left text-sm">
         <thead><tr className="border-b border-slate-700"><th scope="col" className="py-2">Player</th><th scope="col" className="py-2">Choice</th><th scope="col" className="py-2">Points</th></tr></thead>
         <tbody>
@@ -77,7 +78,7 @@ export function RoundAnalysis({ summary, personal, archive, studentView = false 
         : summary.gameId === 20 || summary.gameId === 6 ? 'A random bot filled a missed turn.' : 'Your partner did not submit, so a random bot took their place.'}</p>}
     </div>}
     {archive && <details className="rounded-lg border border-slate-700">
-      <summary className="cursor-pointer px-3 py-2 font-semibold">Student results · {Object.keys(archive.aliases || {}).length} students</summary>
+      <summary className="cursor-pointer px-3 py-2 font-semibold">Student results · {formatUnit(Object.keys(archive.aliases || {}).length, 'student')}</summary>
       <div className="border-t border-slate-700 p-3 overflow-x-auto">
       <table className="w-full text-left text-sm">
         <caption className="text-left font-semibold mb-2">Student results</caption>
@@ -103,7 +104,7 @@ function PersonAnalysis({ analysis, title }: { analysis: ReturnType<typeof summa
   return <div className="space-y-4">
     <div>
       <h3 className="text-lg font-bold">{title}</h3>
-      <p className="text-sm text-slate-300">{analysis.played} of {analysis.rounds.length} rounds played · {analysis.studentMatches} student matches{analysis.groupRounds ? ` · ${analysis.groupRounds} group or class rounds` : ''} · {analysis.botMatches} bot matches{analysis.fallbacks ? ` (${analysis.fallbacks} rounds with bot fallbacks)` : ''}</p>
+      <p className="text-sm text-slate-300">{analysis.played} of {formatUnit(analysis.rounds.length, 'round')} played · {formatUnit(analysis.studentMatches, 'student match', 'student matches')}{analysis.groupRounds ? ` · ${formatUnit(analysis.groupRounds, 'group or class round')}` : ''} · {formatUnit(analysis.botMatches, 'bot match', 'bot matches')}{analysis.fallbacks ? ` (${formatUnit(analysis.fallbacks, 'round')} with bot substitutes)` : ''}</p>
       <p className="text-xs text-slate-400 mt-1">Scores are compared within each game because games use different payoff scales.</p>
     </div>
     {analysis.played > 0 && <div>
@@ -189,31 +190,31 @@ export function FinalAnalysis({ summaries, archives, personalResults, alias, lea
   return <div id="live-final-report" ref={reportRef} className="space-y-4">
     <div className="rounded-xl border border-blue-700 bg-blue-950/30 p-4 space-y-2">
       <h2 className="text-xl font-bold">{studentView ? 'Your class report' : 'Class report'}</h2>
-      <p className="text-sm text-slate-300">{classSummary.rounds} rounds · {classSummary.byGame.length} games · {classSummary.submitted} submissions</p>
+      <p className="text-sm text-slate-300">{formatUnit(classSummary.rounds, 'round')} · {formatUnit(classSummary.byGame.length, 'game')} · {formatUnit(classSummary.submitted, 'submission')}</p>
       <div className="grid grid-cols-3 gap-2">
-        <p className="rounded-lg bg-slate-950/50 p-2"><strong className="block text-xl">{classSummary.studentPairs}</strong><span className="text-xs">Student pairs</span></p>
-        <p className="rounded-lg bg-slate-950/50 p-2"><strong className="block text-xl">{classSummary.botMatches}</strong><span className="text-xs">Bot matches</span></p>
-        <p className="rounded-lg bg-slate-950/50 p-2"><strong className="block text-xl">{classSummary.studentGroups}</strong><span className="text-xs">Groups</span></p>
+        <p className="rounded-lg bg-slate-950/50 p-2"><strong className="block text-xl">{classSummary.studentPairs}</strong><span className="text-xs">{pluralWord(classSummary.studentPairs, 'Student pair')}</span></p>
+        <p className="rounded-lg bg-slate-950/50 p-2"><strong className="block text-xl">{classSummary.botMatches}</strong><span className="text-xs">{pluralWord(classSummary.botMatches, 'Bot match', 'Bot matches')}</span></p>
+        <p className="rounded-lg bg-slate-950/50 p-2"><strong className="block text-xl">{classSummary.studentGroups}</strong><span className="text-xs">{pluralWord(classSummary.studentGroups, 'Group')}</span></p>
       </div>
-      <p className="text-xs text-slate-400">Scores are compared within each game because games use different point scales.</p>
     </div>
     {leaderboard && <section className="rounded-xl border border-emerald-700 bg-emerald-950/20 p-4" aria-labelledby="class-scores-title">
       <h3 id="class-scores-title" className="text-lg font-bold">Class scores</h3>
-      <p className="mt-1 text-xs text-slate-300">Total points across all class rounds, highest first. Ties share a place; games may use different point scales.</p>
+      <p className="mt-1 text-xs text-slate-300">Total points across all rounds, highest first. Ties share a place. Scoring scales can vary by game.</p>
       {leaderboard.length ? <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead><tr className="border-b border-slate-700 text-slate-300"><th scope="col" className="py-2 pr-3">Place</th><th scope="col" className="py-2 pr-3">Student</th><th scope="col" className="py-2 pr-3">Rounds played</th><th scope="col" className="py-2 text-right">Total score</th></tr></thead>
+        <table className="w-full text-left text-xs sm:text-sm">
+          <caption className="sr-only">Students ranked by total points</caption>
+          <thead><tr className="border-b border-slate-700 text-slate-300"><th scope="col" className="py-2 pr-2 sm:pr-3">Place</th><th scope="col" className="py-2 pr-2 sm:pr-3">Student</th><th scope="col" className="py-2 pr-2 sm:pr-3">Rounds</th><th scope="col" className="py-2 text-right">Points</th></tr></thead>
           <tbody>{leaderboard.map(person => <tr key={person.uid} className={`border-b border-slate-800 ${person.uid === viewerUid ? 'bg-blue-950/60 font-bold' : ''}`}>
-            <td className="py-2 pr-3 tabular-nums">{leaderboard.findIndex(item => item.points === person.points) + 1}</td>
-            <th scope="row" className="py-2 pr-3 font-medium">{person.alias}{person.uid === viewerUid ? ' (you)' : ''}</th>
-            <td className="py-2 pr-3 tabular-nums">{person.played} / {summaries.length}</td>
+            <td className="py-2 pr-2 sm:pr-3 tabular-nums">{leaderboard.findIndex(item => item.points === person.points) + 1}</td>
+            <th scope="row" className="py-2 pr-2 sm:pr-3 font-medium [overflow-wrap:anywhere]">{person.alias}{person.uid === viewerUid ? ' (you)' : ''}</th>
+            <td className="py-2 pr-2 sm:pr-3 tabular-nums">{person.played} / {summaries.length}</td>
             <td className="py-2 text-right font-semibold tabular-nums">{score(person.points)}</td>
           </tr>)}</tbody>
         </table>
       </div> : <p className="mt-3 text-sm text-slate-300">No students joined this class.</p>}
     </section>}
     {ownAnalysis && <details className="rounded-xl border border-blue-700 bg-blue-950/20">
-      <summary className="cursor-pointer p-4 font-semibold">Your results · {ownAnalysis.played}/{summaries.length} rounds{latestOwnResult?.result ? ` · Latest: ${latestOwnResult.result.ownPoints} points (round ${latestOwnResult.round})` : ''}</summary>
+      <summary className="cursor-pointer p-4 font-semibold">Your results · {ownAnalysis.played}/{formatUnit(summaries.length, 'round')}{latestOwnResult?.result ? ` · ${formatUnit(latestOwnResult.result.ownPoints, 'point')} in round ${latestOwnResult.round}` : ''}</summary>
       <div className="border-t border-blue-700 p-4"><PersonAnalysis analysis={ownAnalysis} title="Your analysis across all rounds" /></div>
     </details>}
     <div className="report-export-controls flex flex-wrap gap-3 rounded-xl border border-blue-700 bg-blue-950/30 p-4">
@@ -226,14 +227,14 @@ export function FinalAnalysis({ summaries, archives, personalResults, alias, lea
     <div className="rounded-xl border border-slate-700 bg-slate-950/70 p-4 space-y-4">
       <div>
         <h3 className="font-semibold mb-2">All-round participation</h3>
-        <div className="space-y-2" role="img" aria-label={summaries.map(item => `Round ${item.round}: ${item.submitted} choices submitted`).join(', ')}>
+        <div className="space-y-2" role="img" aria-label={summaries.map(item => `Round ${item.round}: ${formatUnit(item.submitted, 'choice')} submitted`).join(', ')}>
           {summaries.map(item => <div key={item.round} className="grid grid-cols-[4rem_1fr_3rem] items-center gap-2 text-sm">
             <span>Round {item.round}</span>
             <div className="h-5 rounded bg-slate-800"><div className="h-5 rounded bg-emerald-500" style={{ width: `${item.submitted / maximumSubmitted * 100}%` }} /></div>
             <span className="text-right">{item.submitted}</span>
           </div>)}
         </div>
-        <p className="mt-2 text-xs text-slate-400">Bars show submitted choices; class size may change between rounds.</p>
+        <p className="mt-2 text-xs text-slate-400">Bars show submitted choices. Class size may change between rounds.</p>
       </div>
       <div>
         <h3 className="font-semibold mb-2">Choices across all rounds, by game</h3>
@@ -257,36 +258,36 @@ export function FinalAnalysis({ summaries, archives, personalResults, alias, lea
       </div>
     </details>
     <details className="rounded-xl border border-slate-700 bg-slate-950/70">
-      <summary className="cursor-pointer p-4 font-semibold">Results by game · {classSummary.byGame.length} games</summary>
+      <summary className="cursor-pointer p-4 font-semibold">Results by game · {formatUnit(classSummary.byGame.length, 'game')}</summary>
       <div className="border-t border-slate-700 p-4 overflow-x-auto">
       <table className="w-full text-left text-sm">
         <caption className="text-left font-semibold mb-2">Results by game</caption>
         <thead><tr className="border-b border-slate-700"><th scope="col" className="py-2 pr-2">Game</th><th scope="col" className="py-2 pr-2">Rounds</th><th scope="col" className="py-2 pr-2">Choices</th><th scope="col" className="py-2 pr-2">Pairs / groups</th><th scope="col" className="py-2 pr-2">Bots</th><th scope="col" className="py-2">Average score</th></tr></thead>
-        <tbody>{classSummary.byGame.map(item => <tr key={item.gameId} className="border-b border-slate-800"><th scope="row" className="py-2 pr-2 font-normal">{gameFor(item.gameId).title}</th><td className="pr-2">{item.rounds}</td><td className="pr-2">{item.choiceCounts.map(choice => `${choice.label} ${choice.count}`).join(' · ')}</td><td className="pr-2">{item.gameId === 11 ? 'Classwide' : item.gameId === 12 ? `${item.studentGroups} groups` : `${item.studentPairs} pairs`}</td><td className="pr-2">{item.gameId === 11 ? '—' : item.gameId === 12 ? `${item.botSeats} seats` : `${item.botMatches} matches`}</td><td>{score(item.averagePoints)}</td></tr>)}</tbody>
+        <tbody>{classSummary.byGame.map(item => <tr key={item.gameId} className="border-b border-slate-800"><th scope="row" className="py-2 pr-2 font-normal">{gameFor(item.gameId).title}</th><td className="pr-2">{item.rounds}</td><td className="pr-2">{item.choiceCounts.map(choice => `${choice.label} ${choice.count}`).join(' · ')}</td><td className="pr-2">{item.gameId === 11 ? 'Classwide' : item.gameId === 12 ? formatUnit(item.studentGroups, 'group') : formatUnit(item.studentPairs, 'pair')}</td><td className="pr-2">{item.gameId === 11 ? '—' : item.gameId === 12 ? formatUnit(item.botSeats, 'seat') : formatUnit(item.botMatches, 'match', 'matches')}</td><td>{score(item.averagePoints)}</td></tr>)}</tbody>
       </table>
       </div>
     </details>
     <details className="rounded-xl border border-slate-700 bg-slate-950/70">
-      <summary className="cursor-pointer p-4 font-semibold">All rounds at a glance · {summaries.length} rounds</summary>
+      <summary className="cursor-pointer p-4 font-semibold">All rounds at a glance · {formatUnit(summaries.length, 'round')}</summary>
       <div className="border-t border-slate-700 p-4 overflow-x-auto">
       <table className="w-full text-left text-sm">
         <caption className="text-left font-semibold mb-2">All rounds at a glance</caption>
         <thead><tr className="border-b border-slate-700"><th scope="col" className="py-2 pr-2">Round</th><th scope="col" className="py-2 pr-2">Game</th><th scope="col" className="py-2 pr-2">Choices</th><th scope="col" className="py-2 pr-2">Pairs / groups</th><th scope="col" className="py-2 pr-2">Bots</th><th scope="col" className="py-2">Average score</th></tr></thead>
-        <tbody>{summaries.map(item => <tr key={item.round} className="border-b border-slate-800"><th scope="row" className="py-2 pr-2 font-normal">{item.round}</th><td className="pr-2">{gameFor(item.gameId).title}</td><td className="pr-2">{item.choiceCounts.map(choice => `${choice.label} ${choice.count}`).join(' · ')}</td><td className="pr-2">{item.gameId === 11 ? 'Classwide' : item.gameId === 12 ? `${item.studentGroups || 0} groups` : `${item.studentPairs} pairs`}</td><td className="pr-2">{item.gameId === 11 ? '—' : item.gameId === 12 ? `${item.botSeats || 0} seats` : `${item.botMatches} matches`}</td><td>{score(item.averagePoints)}</td></tr>)}</tbody>
+        <tbody>{summaries.map(item => <tr key={item.round} className="border-b border-slate-800"><th scope="row" className="py-2 pr-2 font-normal">{item.round}</th><td className="pr-2">{gameFor(item.gameId).title}</td><td className="pr-2">{item.choiceCounts.map(choice => `${choice.label} ${choice.count}`).join(' · ')}</td><td className="pr-2">{item.gameId === 11 ? 'Classwide' : item.gameId === 12 ? formatUnit(item.studentGroups || 0, 'group') : formatUnit(item.studentPairs, 'pair')}</td><td className="pr-2">{item.gameId === 11 ? '—' : item.gameId === 12 ? formatUnit(item.botSeats || 0, 'seat') : formatUnit(item.botMatches, 'match', 'matches')}</td><td>{score(item.averagePoints)}</td></tr>)}</tbody>
       </table>
       </div>
     </details>
     {archives && <details className="rounded-xl border border-slate-700 bg-slate-950/70">
-      <summary className="cursor-pointer p-4 font-semibold">Individual student analysis · {people.length} students</summary>
+      <summary className="cursor-pointer p-4 font-semibold">Individual student analysis · {formatUnit(people.length, 'student')}</summary>
       <div className="border-t border-slate-700 p-4 space-y-3">
       {people.length === 0 ? <p className="text-sm text-slate-300">No student records are available.</p> : people.map(person => <details key={person.uid} className="rounded-lg border border-slate-700 bg-slate-900">
-        <summary className="cursor-pointer px-4 py-3 font-semibold">{person.alias} · {person.analysis.played} of {summaries.length} rounds played</summary>
+        <summary className="cursor-pointer px-4 py-3 font-semibold">{person.alias} · {person.analysis.played} of {formatUnit(summaries.length, 'round')} played</summary>
         <div className="border-t border-slate-700 p-4"><PersonAnalysis analysis={person.analysis} title={`${person.alias}'s analysis`} /></div>
       </details>)}
       </div>
     </details>}
     <details className="rounded-xl border border-slate-700 bg-slate-950/70">
-      <summary className="cursor-pointer p-4 font-semibold">Detailed round reports · {summaries.length} rounds</summary>
+      <summary className="cursor-pointer p-4 font-semibold">Detailed round reports · {formatUnit(summaries.length, 'round')}</summary>
       <div className="border-t border-slate-700 p-4 space-y-2">
     {summaries.map(item => <details key={item.round} className="group">
       <summary className="cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 font-semibold">Round {item.round}: {gameFor(item.gameId).title} · View chart and results</summary>

@@ -1,22 +1,63 @@
-import { useState, useEffect } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Header } from './components/Header';
-import { SignInPortal } from './components/SignInPortal';
-import { FirebaseLiveClass } from './components/FirebaseLiveClass';
-import { StudentMobileView } from './components/StudentMobileView';
-import { InstructorDashboard } from './components/InstructorDashboard';
-import { SoloLabView } from './components/SoloLabView';
-import { WhatIfSandbox } from './components/WhatIfSandbox';
 import { WEEKS } from './data/weeks';
 import { CURRICULUM_TIERS } from './data/curriculumOrder';
 import { StudentInfo, RoundsState, ReflectionsState, RoundData, AuthSession } from './types';
 import { safeStorage } from './utils/safeStorage';
 
+// A student following the class QR code doesn't need to download the other labs.
+const SignInPortal = lazy(() => import('./components/SignInPortal').then(module => ({ default: module.SignInPortal })));
+const FirebaseLiveClass = lazy(() => import('./components/FirebaseLiveClass').then(module => ({ default: module.FirebaseLiveClass })));
+const StudentMobileView = lazy(() => import('./components/StudentMobileView').then(module => ({ default: module.StudentMobileView })));
+const InstructorDashboard = lazy(() => import('./components/InstructorDashboard').then(module => ({ default: module.InstructorDashboard })));
+const SoloLabView = lazy(() => import('./components/SoloLabView').then(module => ({ default: module.SoloLabView })));
+const WhatIfSandbox = lazy(() => import('./components/WhatIfSandbox').then(module => ({ default: module.WhatIfSandbox })));
+
+const labs = { solo: 'Solo Lab', live: 'Live Class', sandbox: 'What-If Lab' };
+type Lab = keyof typeof labs;
+
+function initialLab(): Lab {
+  if (new URLSearchParams(window.location.search).get('join') === 'live') return 'live';
+  const saved = safeStorage.getItem('gameTheoryPlatformMode');
+  return saved === 'sandbox' || saved === 'live' ? saved : 'solo';
+}
+
+// A tab left open during a site update may reference a chunk that no longer exists.
+// Keep navigation available and let the student decide when to reload.
+class LabBoundary extends Component<{ children: ReactNode; name: string }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="max-w-xl mx-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-3" role="alert">
+        <h1 className="font-semibold text-lg">Couldn’t open {this.props.name}</h1>
+        <p className="text-slate-300">Check your connection and reload the page. You can also choose another lab above.</p>
+        <button type="button" className="min-h-11 rounded-xl bg-blue-600 px-4 font-semibold" onClick={() => window.location.reload()}>
+          Reload page
+        </button>
+      </div>
+    );
+  }
+}
+
 export default function App() {
   const [authSession, setAuthSession] = useState<AuthSession | null>(null);
-  const [platformMode, setPlatformMode] = useState<'solo' | 'live' | 'sandbox'>(() =>
-    new URLSearchParams(window.location.search).get('join') === 'live' ? 'live' : 'solo'
-  );
-  const [sandboxGameId, setSandboxGameId] = useState<number>(7);
+  const [platformMode, setPlatformMode] = useState<Lab>(initialLab);
+  const [sandboxGameId, setSandboxGameId] = useState(() => {
+    const saved = Number(safeStorage.getItem('gameTheorySandboxGame'));
+    return saved === 999 || WEEKS.some(game => game.id === saved) ? saved : 7;
+  });
+  const [restored, setRestored] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const selectLab = (lab: Lab) => {
+    setPlatformMode(lab);
+    window.requestAnimationFrame(() => {
+      mainRef.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
+  };
   const [studentInfo, setStudentInfo] = useState<StudentInfo>({ name: '', id: '', alias: '' });
   const [activeWeekId, setActiveWeekId] = useState<number>(7);
   const [activeRoundNum, setActiveRoundNum] = useState<number>(1);
@@ -25,9 +66,9 @@ export default function App() {
   const [reflections, setReflections] = useState<ReflectionsState>({});
   const [copyStatus, setCopyStatus] = useState<string>('');
   const [soloModuleId, setSoloModuleId] = useState<number>(1);
-  const [soloNodeLabel, setSoloNodeLabel] = useState<string>('Game 1 of 13');
+  const [soloNodeLabel, setSoloNodeLabel] = useState<string>(`Game 1 of ${WEEKS.length}`);
   const [soloGameIndex, setSoloGameIndex] = useState<number>(1);
-  const [totalSoloGames, setTotalSoloGames] = useState<number>(13);
+  const [totalSoloGames, setTotalSoloGames] = useState<number>(WEEKS.length);
   const [completedSoloGamesCount, setCompletedSoloGamesCount] = useState<number>(0);
   const [isLiveSignInOpen, setIsLiveSignInOpen] = useState<boolean>(false);
 
@@ -41,8 +82,6 @@ export default function App() {
       const savedWeek = safeStorage.getItem('gameTheoryActiveWeek');
       const savedRound = safeStorage.getItem('gameTheoryActiveRound');
       const savedTotalRounds = safeStorage.getItem('gameTheoryTotalRounds');
-      const savedPlatformMode = safeStorage.getItem('gameTheoryPlatformMode');
-      const savedSandboxGame = safeStorage.getItem('gameTheorySandboxGame');
 
       if (savedAuth) setAuthSession(JSON.parse(savedAuth));
       if (savedInfo) setStudentInfo(JSON.parse(savedInfo));
@@ -52,18 +91,16 @@ export default function App() {
       else setActiveWeekId(7); // Default to Auction Game as requested
       if (savedRound) setActiveRoundNum(parseInt(savedRound, 10));
       if (savedTotalRounds) setTotalRounds(parseInt(savedTotalRounds, 10));
-      if (new URLSearchParams(window.location.search).get('join') !== 'live' &&
-        (savedPlatformMode === 'solo' || savedPlatformMode === 'live' || savedPlatformMode === 'sandbox')) {
-        setPlatformMode(savedPlatformMode);
-      }
-      if (savedSandboxGame) setSandboxGameId(parseInt(savedSandboxGame, 10));
     } catch {
       // Graceful fallback without console error
     }
+    setRestored(true);
   }, []);
 
   // Save data to safeStorage on change
   useEffect(() => {
+    // Never overwrite a saved session with the first render's defaults.
+    if (!restored) return;
     try {
       if (authSession) {
         safeStorage.setItem('gameTheoryAuthSession', JSON.stringify(authSession));
@@ -81,7 +118,7 @@ export default function App() {
     } catch {
       // Graceful fallback
     }
-  }, [authSession, studentInfo, roundsData, reflections, activeWeekId, activeRoundNum, totalRounds, platformMode, sandboxGameId]);
+  }, [restored, authSession, studentInfo, roundsData, reflections, activeWeekId, activeRoundNum, totalRounds, platformMode, sandboxGameId]);
 
   const handleSignIn = (session: AuthSession) => {
     setAuthSession(session);
@@ -280,12 +317,14 @@ export default function App() {
   };
 
   return (
-    <div className={`bg-[#090d16] text-slate-100 font-sans selection:bg-blue-600 selection:text-white overflow-x-hidden max-w-full ${platformMode === 'solo' ? 'lg:min-h-screen pb-0' : 'min-h-screen pb-16'}`}>
-      {/* Global Header */}
+    <div className={`bg-[#090d16] text-slate-100 font-sans selection:bg-blue-600 selection:text-white overflow-x-clip max-w-full ${platformMode === 'solo' ? 'lg:min-h-screen pb-0' : 'min-h-screen pb-16'}`}>
+      <a href="#lab-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-blue-700 focus:p-3">
+        Skip to {labs[platformMode]}
+      </a>
       <Header
         authSession={platformMode === 'live' ? null : authSession}
         onSignOut={handleSignOut}
-        onOpenSignIn={() => setPlatformMode('live')}
+        onOpenSignIn={() => selectLab('live')}
         completedRoundsCount={completedRoundsCount}
         totalRounds={totalRounds}
         currentWeek={platformMode === 'live' ? undefined : currentWeek}
@@ -295,7 +334,7 @@ export default function App() {
           setActiveRoundNum(1);
         }}
         currentMode={platformMode}
-        onSelectMode={setPlatformMode}
+        onSelectMode={selectLab}
         soloModuleId={soloModuleId}
         soloNodeLabel={soloNodeLabel}
         soloGameIndex={soloGameIndex}
@@ -304,8 +343,9 @@ export default function App() {
         sandboxGameId={sandboxGameId}
       />
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 mt-4 sm:mt-5 max-w-full">
-
+      <main id="lab-content" tabIndex={-1} ref={mainRef} aria-label={labs[platformMode]} className="max-w-7xl mx-auto px-3 sm:px-6 mt-4 sm:mt-5 scroll-mt-20">
+        <LabBoundary name={labs[platformMode]} key={platformMode}>
+          <Suspense fallback={<p role="status" className="py-8 text-center text-slate-300">Opening {labs[platformMode]}…</p>}>
         {platformMode === 'live' ? (
           <FirebaseLiveClass />
         ) : platformMode === 'solo' ? (
@@ -313,9 +353,9 @@ export default function App() {
             allGames={WEEKS}
             onOpenWhatIfSandbox={(id) => {
               setSandboxGameId(id);
-              setPlatformMode('sandbox');
+              selectLab('sandbox');
             }}
-            onSwitchToLiveClass={() => setPlatformMode('live')}
+            onSwitchToLiveClass={() => selectLab('live')}
             onModuleChange={(id, label, gameIndex, totalGames, completedCount) => {
               setSoloModuleId(id);
               if (label) setSoloNodeLabel(label);
@@ -327,19 +367,10 @@ export default function App() {
           />
         ) : platformMode === 'sandbox' ? (
           <div className="space-y-5">
-            {/* Unboxed Laboratory Workspace Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-white/[0.08]">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
               <div className="space-y-1">
-                <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 uppercase tracking-wider">
-                  <span className="text-sky-400 font-semibold">What-If Lab</span>
-                  <span>·</span>
-                  <span>28 Models</span>
-                  <span className="hidden sm:inline">·</span>
-                  <span className="hidden sm:inline">Real-Time Equilibrium Solver</span>
-                </div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-50 tracking-tight">
-                  Interactive Parameter Sandbox
-                </h1>
+                <h1 className="text-xl sm:text-2xl font-bold text-slate-50 tracking-tight">What-If Lab</h1>
+                <p className="text-sm text-slate-300">Pick a game. Change one value to see how the outcome shifts.</p>
               </div>
 
               <div className="flex items-center gap-3 self-stretch lg:self-auto w-full lg:w-auto">
@@ -456,10 +487,13 @@ export default function App() {
             onResetTrial={handleResetTrial}
           />
         )}
+          </Suspense>
+        </LabBoundary>
       </main>
 
       {/* Live Classroom Sign-In Modal */}
       {isLiveSignInOpen && (
+        <Suspense fallback={<p role="status">Opening sign-in…</p>}>
         <SignInPortal
           isModal={true}
           initialStudentInfo={studentInfo}
@@ -471,6 +505,7 @@ export default function App() {
             setIsLiveSignInOpen(false);
           }}
         />
+        </Suspense>
       )}
     </div>
   );

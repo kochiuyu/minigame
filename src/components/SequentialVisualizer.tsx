@@ -10,7 +10,6 @@ export interface SequentialVisualizerProps {
   trustInvestment?: number;
   auctionBid?: number;
   studentValuation?: number;
-  botValuation?: number;
   bertrandPrice?: number;
   beautyGuess?: number;
   publicGoodsContr?: number;
@@ -24,7 +23,6 @@ export interface SequentialVisualizerProps {
   botPieDemand?: number;
   signalingType?: 'High Quality' | 'Low Quality';
   signalingChoice?: 'Yes (Costly)' | 'No';
-  buyerTrustChoice?: 'Trust' | "Don't Trust";
   // Games 21, 22, 23, 24
   cournotQuantity?: number;
   botCournotQuantity?: number;
@@ -59,9 +57,8 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
   botAvatar,
   ultimatumOffer = 4,
   trustInvestment = 5,
-  auctionBid = 50,
-  studentValuation = 65,
-  botValuation = 60,
+  auctionBid = 5,
+  studentValuation = 8,
   bertrandPrice = 35,
   beautyGuess = 33,
   publicGoodsContr = 10,
@@ -97,16 +94,16 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
   // Game 16: Ultimatum Bargaining Split Bar
   if (gameId === 16) {
     const offer = playedOutcome ? Number(playedOutcome.playerAction) : ultimatumOffer;
-    const proposerShare = Math.max(0, 10 - offer);
-    const responderShare = offer;
-    const wasRejected = playedOutcome ? playedOutcome.playerPayoff === 0 && playedOutcome.botPayoff === 0 : false;
+    const wasRejected = playedOutcome?.botAction === 'Reject';
+    const proposerShare = wasRejected ? 0 : Math.max(0, 10 - offer);
+    const responderShare = wasRejected ? 0 : offer;
 
     return (
       <div className="w-full bg-slate-950/90 rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-3.5 shadow-lg select-none">
         <div className="flex items-center justify-between text-xs font-mono text-slate-400 border-b border-slate-800/80 pb-2">
           <span className="font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
             <span>🍰</span>
-            <span>$10 Ultimatum Split Allocation Visualizer</span>
+            <span>How the $10 is split</span>
           </span>
           {playedOutcome && (
             <span
@@ -145,11 +142,11 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
           <div className="flex items-center justify-between text-xs font-mono text-slate-300 pt-1">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-              <span>Your Proposer Share: <strong className="text-blue-300">${proposerShare}</strong></span>
+              <span>You get <strong className="text-blue-300">${proposerShare}</strong></span>
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-              <span>{botAvatar} {botName}'s Offer: <strong className="text-emerald-300">${responderShare}</strong></span>
+              <span>{botAvatar} The other player gets <strong className="text-emerald-300">${responderShare}</strong></span>
             </span>
           </div>
         </div>
@@ -162,75 +159,59 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
     const sent = playedOutcome ? Number(playedOutcome.playerAction) : trustInvestment;
     const kept = 10 - sent;
     const tripled = sent * 3;
-    const returned = playedOutcome ? (playedOutcome.botPayoff !== undefined ? tripled - (playedOutcome.botPayoff) : 0) : Math.round(tripled * 0.5);
 
     return (
       <div className="w-full bg-slate-950/90 rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-3.5 shadow-lg select-none">
         <div className="flex items-center justify-between text-xs font-mono text-slate-400 border-b border-slate-800/80 pb-2">
           <span className="font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
             <span>🏦</span>
-            <span>Trust Game Capital Multiplier Pipeline</span>
+            <span>How your transfer works</span>
           </span>
-          <span className="text-amber-400 font-bold">3× Investment Multiplier</span>
+          <span className="text-amber-400 font-bold">The amount sent triples</span>
         </div>
 
         {/* 3-Stage Pipeline Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center">
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-            <div className="text-[11px] font-mono text-slate-400 uppercase">1. Investor Sends</div>
-            <div className="text-xl font-black text-sky-400">${sent}</div>
-            <div className="text-[10px] text-slate-400">Kept: ${kept} of $10</div>
+            <div className="text-[11px] font-mono text-slate-400 uppercase">1. You send</div>
+            <div className="text-xl font-black text-sky-400">{sent} pts</div>
+            <div className="text-[10px] text-slate-400">You keep {kept} of 10 points</div>
           </div>
           <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-800/60 space-y-1">
-            <div className="text-[11px] font-mono text-amber-300 uppercase">2. Tripled Pool (3×)</div>
-            <div className="text-xl font-black text-amber-300">${tripled}</div>
-            <div className="text-[10px] text-amber-200/80">Generated by Trust</div>
+            <div className="text-[11px] font-mono text-amber-300 uppercase">2. The trustee gets</div>
+            <div className="text-xl font-black text-amber-300">{tripled} pts</div>
+            <div className="text-[10px] text-amber-200/80">3 × {sent} points</div>
           </div>
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-            <div className="text-[11px] font-mono text-emerald-400 uppercase">3. Trustee Return</div>
+            <div className="text-[11px] font-mono text-emerald-400 uppercase">3. You get back</div>
             <div className="text-xl font-black text-emerald-400">
-              {playedOutcome ? `$${playedOutcome.playerPayoff - kept}` : `~$${returned}`}
+                {playedOutcome ? `${Number(playedOutcome.botAction)} pts` : 'Up to the trustee'}
             </div>
-            <div className="text-[10px] text-slate-400">Trustee keeps remainder</div>
+            <div className="text-[10px] text-slate-400">{playedOutcome ? `You finish with ${playedOutcome.playerPayoff} pts` : `Between 0 and ${tripled} points`}</div>
           </div>
         </div>
       </div>
     );
   }
 
-  // Game 7: Second-Price Vickrey Auction Scale
-  if (gameId === 7) {
-    const studentBidVal = playedOutcome ? Number(playedOutcome.playerAction) : auctionBid;
-    const botBidVal = playedOutcome ? Number(playedOutcome.botAction) : 48;
-    const isWinner = studentBidVal > botBidVal;
-
+  // Do not infer anyone's private bid from their strategy description.
+  if (gameId === 7 || gameId === 8) {
+    const secondPrice = gameId === 7;
+    const bid = playedOutcome ? Number(playedOutcome.playerAction) : auctionBid;
+    const otherBid = Number(playedOutcome?.botAction);
+    const price = secondPrice ? Math.min(bid, otherBid) : Math.max(bid, otherBid);
     return (
-      <div className="w-full bg-slate-950/90 rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-3.5 shadow-lg select-none">
-        <div className="flex items-center justify-between text-xs font-mono text-slate-400 border-b border-slate-800/80 pb-2">
-          <span className="font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-            <span>⚖️</span>
-            <span>Vickrey Sealed-Bid Pricing Comparison</span>
-          </span>
-          <span className="text-emerald-400 font-bold">Winner Pays 2nd Bid</span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-center text-xs">
-          <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
-            <div className="text-[11px] font-mono text-slate-400">Your Valuation</div>
-            <div className="text-lg font-black text-slate-100">${studentValuation}</div>
-            <div className="text-[10px] text-slate-400">True Worth</div>
-          </div>
-          <div className="p-3 rounded-xl bg-sky-950/60 border border-sky-800/60">
-            <div className="text-[11px] font-mono text-sky-300">Your Bid</div>
-            <div className="text-lg font-black text-sky-300">${studentBidVal}</div>
-            <div className="text-[10px] text-sky-200">Optimal: Bid True Value</div>
-          </div>
-          <div className="p-3 rounded-xl bg-amber-950/60 border border-amber-800/60 col-span-2 sm:col-span-1">
-            <div className="text-[11px] font-mono text-amber-300">{botName}'s Bid</div>
-            <div className="text-lg font-black text-amber-300">${botBidVal}</div>
-            <div className="text-[10px] text-amber-200">{isWinner ? `Clearing Price: $${botBidVal}` : 'Highest Bidder'}</div>
-          </div>
-        </div>
+      <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm space-y-3 text-slate-200">
+        <h4 className="font-bold text-white">{secondPrice ? 'Second price' : 'First price'}</h4>
+        <p>The highest bid wins. The winner pays {secondPrice ? 'the other bid' : 'their own bid'}. Equal bids split the profit.</p>
+        <dl className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
+          <div className="rounded-lg bg-slate-900 p-2"><dt>Your value</dt><dd className="font-bold">${studentValuation.toFixed(2)}</dd></div>
+          <div className="rounded-lg bg-sky-950 p-2"><dt>Your bid</dt><dd className="font-bold text-sky-300">${bid.toFixed(2)}</dd></div>
+          <div className="col-span-2 sm:col-span-1 rounded-lg bg-amber-950 p-2"><dt>Other bid</dt><dd className="font-bold text-amber-200">{playedOutcome ? `$${otherBid.toFixed(2)}` : 'Sealed'}</dd></div>
+        </dl>
+        {playedOutcome && (
+          <p>{bid === otherBid ? 'You tied.' : bid > otherBid ? 'You won.' : 'The other player won.'} The price was ${price.toFixed(2)}. Your profit was ${playedOutcome.playerPayoff.toFixed(2)}.</p>
+        )}
       </div>
     );
   }
@@ -239,19 +220,19 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
   if (gameId === 14) {
     const studentPriceVal = playedOutcome ? Number(playedOutcome.playerAction) : bertrandPrice;
     const botPriceVal = playedOutcome ? Number(playedOutcome.botAction) : 34;
-    const cost = 20;
+    const cost = 10;
 
     return (
       <div className="w-full bg-slate-950/90 rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-3.5 shadow-lg select-none">
         <div className="flex items-center justify-between text-xs font-mono text-slate-400 border-b border-slate-800/80 pb-2">
           <span className="font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
             <span>🏷️</span>
-            <span>Bertrand Price Competition vs Marginal Cost</span>
+            <span>Price competition</span>
           </span>
           <span className="text-rose-400 font-bold">Cost Floor: ${cost}</span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-center text-xs">
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
             <div className="text-[11px] font-mono text-slate-400">Unit Cost (MC)</div>
             <div className="text-lg font-black text-slate-100">${cost}</div>
@@ -357,7 +338,8 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
       return { n, mover: n % 2 ? 'You' : botName, take: `You ${you} · Bot ${bot}` };
     });
 
-    const activeNode = playedOutcome ? (playedOutcome.playerAction.includes('Node') ? parseInt(playedOutcome.playerAction.replace(/\D/g, '')) || centipedeNode : centipedeNode) : centipedeNode;
+    const activeNode = playedOutcome && String(playedOutcome.playerAction).startsWith('Pass')
+      ? Math.min(centipedeNode + 1, 6) : centipedeNode;
 
     return (
       <div className="w-full bg-slate-950/90 rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-3.5 shadow-lg select-none">
@@ -700,113 +682,6 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
     );
   }
 
-  // Game 8: First-Price Sealed-Bid Auction Scale
-  if (gameId === 8) {
-    const val = studentValuation;
-    const bid = playedOutcome ? Number(playedOutcome.playerAction) : auctionBid;
-    const botBid = playedOutcome ? Number(playedOutcome.botAction) : Math.round((botValuation / 2) * 10) / 10;
-    const nashShade = Math.round((val / 2) * 10) / 10;
-    const isWinner = playedOutcome ? playedOutcome.playerPayoff > 0 || (bid >= botBid && bid <= val) : false;
-    const profitMargin = Math.round((val - bid) * 10) / 10;
-    const isWinnersCurse = bid > val;
-
-    return (
-      <div className="w-full bg-slate-950/90 rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-4 shadow-lg select-none">
-        <div className="flex items-center justify-between text-xs font-mono text-slate-400 border-b border-slate-800/80 pb-2">
-          <span className="font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-            <span>🏷️</span>
-            <span>First-Price Sealed-Bid Comparison (Pay-Your-Bid)</span>
-          </span>
-          {playedOutcome && (
-            <span
-              className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
-                isWinnersCurse
-                  ? 'bg-rose-950 text-rose-300 border-rose-700'
-                  : isWinner
-                  ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
-                  : 'bg-slate-900 text-slate-400 border-slate-700'
-              }`}
-            >
-              {isWinnersCurse
-                ? "⚠️ Winner's Curse (Overpaid!)"
-                : isWinner
-                ? '✓ Auction Won!'
-                : 'Item Sold to Competitor'}
-            </span>
-          )}
-        </div>
-
-        {/* Bid Comparison Number Scale */}
-        <div className="relative pt-6 pb-2">
-          <div className="h-3 w-full bg-slate-900 rounded-full relative overflow-hidden border border-slate-800">
-            {/* Shaded margin fill */}
-            <div
-              style={{
-                left: `${Math.min(100, Math.max(0, (bid / 10) * 100))}%`,
-                width: `${Math.max(0, ((val - bid) / 10) * 100)}%`
-              }}
-              className="absolute top-0 bottom-0 bg-emerald-500/20 border-l border-r border-emerald-500/40"
-            />
-          </div>
-
-          {/* Value Marker */}
-          <div
-            style={{ left: `${Math.min(95, Math.max(5, (val / 10) * 100))}%` }}
-            className="absolute top-1 -translate-x-1/2 flex flex-col items-center"
-          >
-            <span className="text-[10px] font-mono text-amber-400 font-bold">Valuation</span>
-            <div className="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-slate-950"></div>
-            <span className="text-[10px] font-mono text-slate-300 mt-1">${val.toFixed(1)}</span>
-          </div>
-
-          {/* Player Bid Marker */}
-          <div
-            style={{ left: `${Math.min(95, Math.max(5, (bid / 10) * 100))}%` }}
-            className="absolute top-1 -translate-x-1/2 flex flex-col items-center"
-          >
-            <span className="text-[10px] font-mono text-sky-400 font-bold">Your Bid</span>
-            <div className="w-2.5 h-2.5 rounded-full bg-sky-400 ring-2 ring-slate-950"></div>
-            <span className="text-[10px] font-mono text-sky-200 mt-1">${bid.toFixed(1)}</span>
-          </div>
-
-          {/* Nash Equilibrium Marker */}
-          <div
-            style={{ left: `${Math.min(95, Math.max(5, (nashShade / 10) * 100))}%` }}
-            className="absolute top-8 -translate-x-1/2 flex flex-col items-center opacity-70"
-          >
-            <div className="w-1 h-3 bg-purple-400 rounded-full"></div>
-            <span className="text-[9px] font-mono text-purple-300 whitespace-nowrap">Nash: ${nashShade}</span>
-          </div>
-        </div>
-
-        {/* Payoff breakdown badges */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3">
-          <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-center">
-            <div className="text-[10px] font-mono text-slate-400">Private Value</div>
-            <div className="text-sm font-black text-amber-300">${val.toFixed(1)}</div>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-center">
-            <div className="text-[10px] font-mono text-slate-400">Your Bid (Paid if Win)</div>
-            <div className="text-sm font-black text-sky-300">${bid.toFixed(1)}</div>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-center">
-            <div className="text-[10px] font-mono text-slate-400">{botName} Bid</div>
-            <div className="text-sm font-black text-slate-300">${botBid.toFixed(1)}</div>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-center">
-            <div className="text-[10px] font-mono text-slate-400">Winning Margin (v - b)</div>
-            <div
-              className={`text-sm font-black ${
-                profitMargin >= 0 ? 'text-emerald-400' : 'text-rose-400'
-              }`}
-            >
-              {profitMargin >= 0 ? `+$${profitMargin.toFixed(1)}` : `-$${Math.abs(profitMargin).toFixed(1)}`}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   // Game 9: Split-the-Pie Bargaining (Demand Overlap Bar)
   if (gameId === 9) {
@@ -893,79 +768,20 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
 
   // Game 10: Costly Signaling & Asymmetric Information (Information Tree)
   if (gameId === 10) {
-    const isSignaled = playedOutcome ? playedOutcome.playerAction === 'Yes (Costly)' : signalingChoice === 'Yes (Costly)';
-    const buyerTrusts = playedOutcome ? playedOutcome.botAction === 'Trust' : true;
-    const quality = signalingType;
-
+    const cost = signalingType === 'High Quality' ? 2 : 5;
+    const signaled = (playedOutcome?.playerAction ?? signalingChoice) === 'Yes (Costly)';
     return (
-      <div className="w-full bg-slate-950/90 rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-4 shadow-lg select-none">
-        <div className="flex items-center justify-between text-xs font-mono text-slate-400 border-b border-slate-800/80 pb-2">
-          <span className="font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-            <span>📜</span>
-            <span>Spence Costly Signaling & Information Structure</span>
-          </span>
-          <span className="text-[11px] font-mono text-indigo-400 font-bold">
-            Nature Type: {quality}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          {/* Path A: Costly Signal */}
-          <div
-            className={`p-3 rounded-xl border transition-all ${
-              isSignaled
-                ? 'bg-indigo-950/40 border-indigo-500/80 ring-2 ring-indigo-400/30'
-                : 'bg-slate-900/60 border-slate-800 opacity-60'
-            }`}
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800/60 mb-2">
-              <span className="font-bold text-indigo-300 flex items-center gap-1.5">
-                <span>🔬</span>
-                <span>Send Costly Signal (Warranty)</span>
-              </span>
-              <span className="text-[9px] font-mono bg-indigo-900/80 text-indigo-200 px-1.5 py-0.5 rounded border border-indigo-700">
-                ⭐ Separating Eq
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-400 mb-2">
-              High-Quality cost = 2 pts · Low-Quality cost = 5 pts (Single-Crossing condition)
-            </div>
-            <div className="p-2 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between">
-              <span className="text-slate-300">Buyer Decision:</span>
-              <span className="font-bold text-emerald-400">
-                {buyerTrusts ? '✓ Trusts (Premium Paid)' : "✗ Doesn't Trust"}
-              </span>
-            </div>
-          </div>
-
-          {/* Path B: No Signal */}
-          <div
-            className={`p-3 rounded-xl border transition-all ${
-              !isSignaled
-                ? 'bg-amber-950/40 border-amber-500/80 ring-2 ring-amber-400/30'
-                : 'bg-slate-900/60 border-slate-800 opacity-60'
-            }`}
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800/60 mb-2">
-              <span className="font-bold text-amber-300 flex items-center gap-1.5">
-                <span>🤐</span>
-                <span>No Signal (Cheap Talk)</span>
-              </span>
-              <span className="text-[9px] font-mono bg-amber-900/80 text-amber-200 px-1.5 py-0.5 rounded border border-amber-700">
-                ⚠️ Lemon Risk
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-400 mb-2">
-              Cost = 0 pts · Cannot distinguish High from Low Quality
-            </div>
-            <div className="p-2 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between">
-              <span className="text-slate-300">Buyer Decision:</span>
-              <span className="font-bold text-rose-400">
-                {buyerTrusts ? 'Blind Trust (High Risk)' : "✗ Doesn't Trust (Stagnant Market)"}
-              </span>
-            </div>
-          </div>
-        </div>
+      <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm text-slate-200">
+        <h4 className="font-bold text-white">Your earnings after the warranty cost</h4>
+        <p>The buyer sees whether you offer a warranty. Your product quality stays private.</p>
+        <table className="w-full text-center">
+          <thead><tr className="text-slate-300"><th scope="col" className="text-left">Warranty</th><th scope="col">Buyer trusts</th><th scope="col">Declines</th></tr></thead>
+          <tbody>
+            <tr className={signaled ? 'text-sky-300' : ''}><th scope="row" className="text-left py-2">Pay {cost} pts</th><td>{10 - cost}</td><td>{3 - cost}</td></tr>
+            <tr className={!signaled ? 'text-sky-300' : ''}><th scope="row" className="text-left py-2">Skip it</th><td>10</td><td>3</td></tr>
+          </tbody>
+        </table>
+        {playedOutcome && <p>The buyer {playedOutcome.botAction === 'Trust' ? 'trusted you' : 'declined'}. You earned {playedOutcome.playerPayoff} points.</p>}
       </div>
     );
   }
@@ -1210,12 +1026,21 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
 
   // Game 24: Common-Value Oil Lease Auction & Winner's Curse Spectrum
   if (gameId === 24) {
+    if (!playedOutcome) {
+      return (
+        <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 space-y-2 text-sm text-slate-200">
+          <h4 className="font-bold text-white">Your estimate is ${cvPlayerSignal.toFixed(2)}. Your bid is ${cvBid.toFixed(2)}.</h4>
+          <p>The higher bidder pays their own bid. Your profit if you win is the actual value minus your bid. A tie splits the profit.</p>
+          <p>The true value, the other estimate and the other bid stay hidden until the result.</p>
+        </div>
+      );
+    }
     const trueVal = cvTrueValue;
     const pSig = cvPlayerSignal;
     const bSig = cvBotSignal;
     const pBid = cvBid;
     const bBid = botCvBid;
-    const isWinnerCurse = pBid > trueVal && pBid > bBid;
+    const isWinnerCurse = playedOutcome.playerPayoff < 0;
 
     return (
       <div className="w-full bg-slate-950/90 rounded-2xl p-4 sm:p-5 border border-slate-800 space-y-4 shadow-lg select-none">
@@ -1229,7 +1054,7 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
               ? 'bg-rose-950 text-rose-300 border-rose-700 animate-pulse'
               : 'bg-emerald-950 text-emerald-300 border-emerald-700'
           }`}>
-            {isWinnerCurse ? '⚠️ Winner\'s Curse Triggered!' : '✓ Safe Margin'}
+            {isWinnerCurse ? 'You paid too much' : pBid < bBid ? 'No purchase' : pBid === bBid ? 'Tie' : 'You won'}
           </span>
         </div>
 
@@ -1287,7 +1112,7 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
         </div>
 
         <div className="text-[11px] text-slate-300 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800 leading-relaxed">
-          💡 <strong className="text-amber-300">Bayesian Updating:</strong> In common-value auctions, winning is informative bad news: it proves your private estimate was the highest among all bidders. Shading bids by at least $6 protects positive profit upon winning.
+          When you win, the other bidder may have seen a lower estimate. A high bid can win the lease and still lose money.
         </div>
       </div>
     );
@@ -1482,46 +1307,19 @@ export const SequentialVisualizer: React.FC<SequentialVisualizerProps> = ({
   // GAME 28: MARKET FOR LEMONS & ASYMMETRIC QUALITY (Akerlof 1970)
   // -------------------------------------------------------------
   if (gameId === 28) {
+    const accepted = String(playedOutcome?.botAction).startsWith('Accept');
     const offer = lemonPrice ?? 5000;
-    const maxQuality = Math.min(8000, Math.max(2000, offer));
-    const avgQuality = (2000 + maxQuality) / 2;
-    const pctPeaches = Math.max(0, Math.min(100, Math.round(((maxQuality - 2000) / 6000) * 100)));
-
+    const cash = (amount: number) => amount.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
     return (
-      <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3 font-sans">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🍋</span>
-            <div>
-              <h4 className="text-sm font-bold text-white">Lemons Adverse Selection Gauge</h4>
-              <p className="text-[10px] text-slate-400">Asymmetric Quality Unraveling Threshold</p>
-            </div>
-          </div>
-          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border bg-amber-950 text-amber-300 border-amber-800">
-            {pctPeaches}% High Quality Available
-          </span>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 text-xs font-mono">
-          <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-sans">Your Offer:</span>
-            <span className="text-base font-bold text-blue-400">${offer.toLocaleString()}</span>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-sans">Avg Pool Quality:</span>
-            <span className="text-base font-bold text-white">${avgQuality.toFixed(0)}</span>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block font-sans">Quality Pool:</span>
-            <span className={`text-base font-bold ${pctPeaches < 40 ? 'text-rose-400' : 'text-emerald-400'}`}>
-              {pctPeaches < 40 ? 'Lemon Dominant' : 'Mixed Quality'}
-            </span>
-          </div>
-        </div>
-
-        <div className="text-[11px] text-slate-300 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800 leading-relaxed">
-          💡 <strong className="text-amber-300">Adverse Selection:</strong> When buyers cannot inspect vehicle quality, offering lower prices excludes the highest-quality sellers first. Only warranties, certified inspections, or brand reputations prevent the market from collapsing entirely.
-        </div>
+      <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 space-y-2 text-sm text-slate-200">
+        <h4 className="text-white font-bold">Your offer of {cash(offer)}</h4>
+        {!playedOutcome ? (
+          <p>The seller knows the car’s quality. A low offer may attract cheaper cars and drive away better ones. If the seller declines, both score zero.</p>
+        ) : accepted ? (
+          <p>Accepted. The car is worth {cash(offer + 100 * playedOutcome.playerPayoff)} to you. Your profit is {cash(100 * playedOutcome.playerPayoff)}. Divide by 100 for your score of {playedOutcome.playerPayoff}.</p>
+        ) : (
+          <p>The seller declined. No money changed hands and both scores are zero.</p>
+        )}
       </div>
     );
   }

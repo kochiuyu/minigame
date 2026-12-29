@@ -29,6 +29,9 @@ export function computeWhatYouCouldHaveGot(
     cvBotSignal?: number;
     isDollarGame?: boolean;
     history?: any[];
+    // Only for bots whose reply is a deterministic function of an observed choice.
+    responseTo?: (move: string | number) => string | number;
+    carBuyerValue?: number;
   }
 ): CounterfactualComparison {
   const pActionStr = String(playerActionRaw);
@@ -38,6 +41,30 @@ export function computeWhatYouCouldHaveGot(
   let bestActionLabel = pActionStr;
   let takeaway = '';
   let comparisonAvailable = true;
+  // Old results can contain a label such as "30 units (P: $40)". Only
+  // the first number describes the move. In particular zero is a real choice.
+  const number = Number(bActionStr.replace(/,/g, '').match(/\d+(?:\.\d+)?/)?.[0] ?? NaN);
+  const reply = context.responseTo;
+  const money = (value: number) => `$${value.toFixed(2)}`;
+
+  // Compare only moves offered by this game's controls. Ties, minimum bids
+  // and integer steps can change which response is best.
+  const bestOnGrid = (
+    min: number, max: number, step: number, points: (move: number) => number,
+    label: (move: number) => string
+  ) => {
+    let bestMove = min;
+    bestPayoff = -Infinity;
+    for (let i = 0; i <= Math.round((max - min) / step); i++) {
+      const move = Math.round((min + i * step) * 100) / 100;
+      const score = Math.round(points(move) * 100) / 100;
+      if (score > bestPayoff) {
+        bestMove = move;
+        bestPayoff = score;
+      }
+    }
+    bestActionLabel = label(bestMove);
+  };
 
   switch (moduleId) {
     // -------------------------------------------------------------------------
@@ -45,26 +72,11 @@ export function computeWhatYouCouldHaveGot(
     // -------------------------------------------------------------------------
     case 1:
     case 6: {
-      const isBotCoop = bActionStr.toLowerCase().includes('coop');
-      if (isBotCoop) {
-        // Cooperate gives 2, Defect gives 3
-        bestPayoff = 3;
-        bestActionLabel = 'Defect';
-        if (pActionStr.toLowerCase().includes('coop')) {
-          takeaway = 'Defecting would have earned you 1 pt more than cooperating against this opponent.';
-        } else {
-          takeaway = 'Defecting was your best response against this opponent, maximizing your points.';
-        }
-      } else {
-        // Cooperate gives 0, Defect gives 1
-        bestPayoff = 1;
-        bestActionLabel = 'Defect';
-        if (pActionStr.toLowerCase().includes('coop')) {
-          takeaway = 'Defecting would have earned you 1 pt more than cooperating against this opponent.';
-        } else {
-          takeaway = 'Defecting was your best response against this opponent, securing 1 pt instead of 0 pts.';
-        }
-      }
+      bestPayoff = bActionStr.toLowerCase().includes('coop') ? 3 : 1;
+      bestActionLabel = 'Defect';
+      takeaway = moduleId === 6
+        ? 'Defecting earns an extra $1 in this round. It may change how your opponent plays in later rounds.'
+        : 'Against either move, defecting earns exactly 1 more point than cooperating.';
       break;
     }
 
@@ -72,26 +84,12 @@ export function computeWhatYouCouldHaveGot(
     // Module 2: Launch-or-Wait (Sequential Entry)
     // -------------------------------------------------------------------------
     case 2: {
-      const isBotStayOut = bActionStr.toLowerCase().includes('stay out');
-      if (isBotStayOut) {
-        // Launch gives 4, Wait gives 0
-        bestPayoff = 4;
-        bestActionLabel = 'Launch';
-        if (pActionStr.toLowerCase().includes('wait')) {
-          takeaway = 'Launching would have earned you 4 pts more than waiting when your rival stays out.';
-        } else {
-          takeaway = 'Launching was your best response, capturing the market for 4 pts.';
-        }
-      } else {
-        // Launch gives 2, Wait gives 1
-        bestPayoff = 2;
-        bestActionLabel = 'Launch';
-        if (pActionStr.toLowerCase().includes('wait')) {
-          takeaway = 'Launching would have earned you 1 pt more than waiting by committing first.';
-        } else {
-          takeaway = 'Launching was your best response, securing 2 pts through first-mover commitment.';
-        }
-      }
+      const staysOut = (reply?.('Launch') ?? bActionStr) === 'Stay Out';
+      bestPayoff = staysOut ? 4 : 2;
+      bestActionLabel = 'Launch';
+      takeaway = staysOut
+        ? 'Launching keeps this rival out and gives you the market.'
+        : 'Even when the rival enters, launching earns 2 points. Waiting earns at most 1.';
       break;
     }
 
@@ -125,8 +123,8 @@ export function computeWhatYouCouldHaveGot(
     // -------------------------------------------------------------------------
     case 4: {
       bestPayoff = 1;
-      const days = ['Friday', 'Saturday', 'Sunday'];
-      const altDay = days.find(d => !bActionStr.includes(d)) || 'Saturday';
+      const days = ['Monday', 'Wednesday', 'Friday'];
+      const altDay = days.find(d => !bActionStr.includes(d)) ?? 'Monday';
       bestActionLabel = `Different Day (${altDay})`;
 
       if (earnedPayoff === 1) {
@@ -141,21 +139,11 @@ export function computeWhatYouCouldHaveGot(
     // Module 5: Entry Deterrence & Strategic Commitment
     // -------------------------------------------------------------------------
     case 5: {
-      const isBotStayOut = bActionStr.toLowerCase().includes('stay out');
-      if (isBotStayOut) {
-        bestPayoff = 4;
-        bestActionLabel = 'Commit or Stay Flexible';
-        takeaway = 'Your move successfully deterred entry, earning you the maximum monopoly payoff of 4 pts.';
-      } else {
-        // Bot Entered
-        bestPayoff = 2;
-        bestActionLabel = 'Stay Flexible';
-        if (pActionStr.toLowerCase().includes('commit')) {
-          takeaway = 'Staying Flexible would have earned you 4 pts more than Committing by accommodating the entrant.';
-        } else {
-          takeaway = 'Staying Flexible was your best response, accommodating entry for 2 pts instead of a price war.';
-        }
-      }
+      const commit = (reply?.('Commit') ?? bActionStr) === 'Stay Out' ? 4 : -2;
+      const flexible = (reply?.('Stay Flexible') ?? bActionStr) === 'Stay Out' ? 4 : 2;
+      bestPayoff = Math.max(commit, flexible);
+      bestActionLabel = commit === flexible ? 'Either move' : commit > flexible ? 'Commit' : 'Stay Flexible';
+      takeaway = `Against this rival, committing earns ${commit} points and staying flexible earns ${flexible}.`;
       break;
     }
 
@@ -164,24 +152,9 @@ export function computeWhatYouCouldHaveGot(
     // -------------------------------------------------------------------------
     case 7: {
       const val = context.studentValuation ?? 8;
-      const bBid = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 0;
-      if (val > bBid) {
-        bestPayoff = Math.round((val - bBid) * 10) / 10;
-        bestActionLabel = `Bid True Value ($${val}.00)`;
-        if (earnedPayoff < bestPayoff) {
-          takeaway = `Bidding your true valuation ($${val}.00) would have won the item for a profit of $${bestPayoff.toFixed(2)}.`;
-        } else {
-          takeaway = `Your bid was a winning best response, securing the item for a profit of $${bestPayoff.toFixed(2)}.`;
-        }
-      } else {
-        bestPayoff = 0;
-        bestActionLabel = `Bid True Value ($${val}.00)`;
-        if (earnedPayoff < 0) {
-          takeaway = `Bidding your true value ($${val}.00) would have saved you from overpaying by $${Math.abs(earnedPayoff).toFixed(2)}.`;
-        } else {
-          takeaway = `Refraining from overbidding above your value was your best response, avoiding a loss.`;
-        }
-      }
+      bestPayoff = Math.max(0, val - number);
+      bestActionLabel = `Bid your value (${money(val)})`;
+      takeaway = `The other bid was ${money(number)}. Bidding your value earns ${money(bestPayoff)}. Other bids can earn the same profit.`;
       break;
     }
 
@@ -190,26 +163,10 @@ export function computeWhatYouCouldHaveGot(
     // -------------------------------------------------------------------------
     case 8: {
       const val = context.studentValuation ?? 8;
-      const bBid = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 0;
-      if (val > bBid + 0.5) {
-        const optimalBid = Math.round((bBid + 0.5) * 10) / 10;
-        bestPayoff = Math.round((val - optimalBid) * 10) / 10;
-        bestActionLabel = `$${optimalBid.toFixed(2)}`;
-        const diff = Math.round((bestPayoff - earnedPayoff) * 10) / 10;
-        if (diff > 0.05) {
-          takeaway = `Bidding $${optimalBid.toFixed(2)} would have earned you $${diff.toFixed(2)} more by winning with higher profit margin.`;
-        } else {
-          takeaway = `Your bid won the auction near optimal profit margin against this opponent.`;
-        }
-      } else {
-        bestPayoff = 0;
-        bestActionLabel = `Bid $\le $${val.toFixed(2)}`;
-        if (earnedPayoff < 0) {
-          takeaway = `Bidding at or below your valuation would have avoided an unprofitable purchase.`;
-        } else {
-          takeaway = `Passing on an overbid auction was your best response, avoiding a negative return.`;
-        }
-      }
+      bestOnGrid(0, 12, 0.5, bid => {
+        return bid > number ? val - bid : bid === number ? (val - bid) / 2 : 0;
+      }, money);
+      takeaway = `The other bid was ${money(number)}. Compare losing, tying and winning at the lowest available price. This is a comparison after the bids are revealed.`;
       break;
     }
 
@@ -217,19 +174,8 @@ export function computeWhatYouCouldHaveGot(
     // Module 9: Split-the-Pie (Demand Game)
     // -------------------------------------------------------------------------
     case 9: {
-      const bDemand = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 5;
-      const maxPossibleDemand = Math.max(1, Math.round((10 - bDemand) * 10) / 10);
-      bestPayoff = maxPossibleDemand;
-      bestActionLabel = `Demand ${maxPossibleDemand} pts`;
-
-      if (earnedPayoff === 1 && maxPossibleDemand > 1) {
-        takeaway = `Demanding ${maxPossibleDemand} pts would have earned you ${maxPossibleDemand - 1} pts more by reaching a deal instead of crashing to outside options.`;
-      } else if (earnedPayoff < bestPayoff) {
-        const diff = Math.round((bestPayoff - earnedPayoff) * 10) / 10;
-        takeaway = `Demanding ${maxPossibleDemand} pts would have captured ${diff} pts more without exceeding the 10 pt pie.`;
-      } else {
-        takeaway = `Your demand was an exact best response, claiming the maximum pie remaining against the bot.`;
-      }
+      bestOnGrid(0, 10, 0.5, demand => demand + number <= 10 ? demand : 1, demand => `Ask for ${demand}`);
+      takeaway = `The other player requested ${number}. A total above 10 gives both players 1 point.`;
       break;
     }
 
@@ -237,28 +183,17 @@ export function computeWhatYouCouldHaveGot(
     // Module 10: Costly Signaling & Asymmetric Information (Spence)
     // -------------------------------------------------------------------------
     case 10: {
-      const isHighQuality = context.signalingType === 'High Quality';
-      const isBotTrusting = bActionStr.toLowerCase().includes('trust');
-      const sigCost = isHighQuality ? 2 : 5;
-
-      if (isBotTrusting) {
-        // If bot trusts anyway, saving signal cost is best response
-        bestPayoff = 10;
-        bestActionLabel = 'No (Free)';
-        if (pActionStr.toLowerCase().includes('yes')) {
-          takeaway = `Skipping the costly signal would have saved you ${sigCost} pts since the bot trusted you regardless.`;
-        } else {
-          takeaway = 'Skipping the signal was your best response, securing 10 pts without spending anything on certification.';
-        }
+      const signalCost = context.signalingType === 'High Quality' ? 2 : 5;
+      if (context.activeBotId === 'lemon_cynic') {
+        comparisonAvailable = false;
+        takeaway = 'This buyer sometimes declines even after a signal. We cannot know what they would have done on a different draw.';
       } else {
-        // Bot doesn't trust
-        bestPayoff = 3;
-        bestActionLabel = 'No (Free)';
-        if (pActionStr.toLowerCase().includes('yes')) {
-          takeaway = `Skipping the signal would have saved you ${sigCost} pts since the bot did not reward the signal.`;
-        } else {
-          takeaway = 'Skipping the signal was your best response, conserving tokens when facing a skeptical buyer.';
-        }
+        const revenue = (move: string) => (reply?.(move) ?? bActionStr) === 'Trust' ? 10 : 3;
+        const signal = revenue('Yes (Costly)') - signalCost;
+        const skip = revenue('No');
+        bestPayoff = Math.max(signal, skip);
+        bestActionLabel = signal > skip ? 'Signal' : 'Skip the signal';
+        takeaway = `After the ${signalCost}-point cost, signaling earns ${signal}. Skipping the signal earns ${skip}.`;
       }
       break;
     }
@@ -267,19 +202,12 @@ export function computeWhatYouCouldHaveGot(
     // Module 11: Keynesian Beauty Contest (2/3 of Average)
     // -------------------------------------------------------------------------
     case 11: {
-      bestPayoff = 10;
-      const bGuess = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 33;
-      // Target against bot is 1/2 of bot's guess
-      const targetGuess = Math.round(bGuess / 2);
+      const targetGuess = Math.floor(number / 2);
       bestActionLabel = `Guess ${targetGuess}`;
-
-      if (earnedPayoff === 10) {
-        takeaway = `Your guess was closer to 2/3 of the average, winning the full 10 pt prize!`;
-      } else if (earnedPayoff === 5) {
-        takeaway = `Guessing ${targetGuess} would have broken the tie to win the full 10 pt prize instead of splitting 5 pts.`;
-      } else {
-        takeaway = `Guessing ${targetGuess} would have matched the 2/3 average and won you the 10 pt prize.`;
-      }
+      bestPayoff = number === 0 ? 5 : 10;
+      takeaway = number === 0
+        ? 'With the other guess at zero, guessing zero ties for 5 points. A higher guess loses.'
+        : `A guess of ${targetGuess} beats ${number} once the target is recalculated from both guesses.`;
       break;
     }
 
@@ -287,7 +215,7 @@ export function computeWhatYouCouldHaveGot(
     // Module 12: Public Goods Dilemma / Commons
     // -------------------------------------------------------------------------
     case 12: {
-      const bContr = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 10;
+      const bContr = number;
       // Payoff: (20 - c) + 0.8 * (c + bContr) = 20 + 0.8*bContr - 0.2*c
       // Best individual response is c = 0
       bestPayoff = Math.round((20 + 0.8 * bContr) * 10) / 10;
@@ -332,22 +260,11 @@ export function computeWhatYouCouldHaveGot(
     // Module 14: Bertrand Price Competition (Continuous)
     // -------------------------------------------------------------------------
     case 14: {
-      const bPrice = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 25;
-      if (bPrice > 11) {
-        const undercutPrice = bPrice - 1;
-        bestPayoff = Math.max(0, (undercutPrice - 10) * (100 - undercutPrice));
-        bestActionLabel = `$${undercutPrice}.00`;
-        const diff = Math.round(bestPayoff - earnedPayoff);
-        if (diff > 1) {
-          takeaway = `Pricing at $${undercutPrice}.00 would have earned you $${diff} more by undercutting the bot and capturing 100% of demand.`;
-        } else {
-          takeaway = `Your price was near the optimal undercut price against this competitor.`;
-        }
-      } else {
-        bestPayoff = 0;
-        bestActionLabel = '$10.00 (Cost)';
-        takeaway = 'Pricing at marginal cost ($10) was the best response against aggressive price competition.';
-      }
+      bestOnGrid(10, 50, 1, price => {
+        const gross = (price - 10) * (100 - price);
+        return price < number ? gross : price === number ? gross / 2 : 0;
+      }, money);
+      takeaway = 'A lower price takes all sales. Matching splits sales but keeps a larger margin than cutting by a dollar.';
       break;
     }
 
@@ -380,27 +297,14 @@ export function computeWhatYouCouldHaveGot(
     // Module 16: Ultimatum Bargaining ($10 Pie)
     // -------------------------------------------------------------------------
     case 16: {
-      const isAccepted = bActionStr.toLowerCase().includes('accept');
-
-      // Acceptance thresholds by bot archetype
-      let threshold = 2.5;
-      if (context.activeBotId === 'equity_enforcer') threshold = 4.5;
-      else if (context.activeBotId === 'spiteful_punisher') threshold = 3.0;
-      else if (context.activeBotId === 'homo_economicus') threshold = 0.5;
-
-      bestPayoff = Math.round((10 - threshold) * 10) / 10;
-      bestActionLabel = `Offer $${threshold.toFixed(2)}`;
-
-      if (isAccepted) {
-        const diff = Math.round((bestPayoff - earnedPayoff) * 10) / 10;
-        if (diff > 0.4) {
-          takeaway = `Offering $${threshold.toFixed(2)} would have earned you $${diff.toFixed(2)} more while still being accepted.`;
-        } else {
-          takeaway = `Your offer successfully closed the deal near the optimal split for $${earnedPayoff.toFixed(2)}.`;
-        }
-      } else {
-        takeaway = `Offering $${threshold.toFixed(2)} would have earned you $${bestPayoff.toFixed(2)} instead of walking away with $0.00.`;
-      }
+      const minimum = context.activeBotId === 'equity_enforcer' ? 4.5
+        : context.activeBotId === 'spiteful_punisher' ? 3
+        : context.activeBotId === 'homo_economicus' ? 0.5 : 2.5;
+      bestOnGrid(0, 10, 0.5, offer => {
+        const accepted = reply ? reply(offer) === 'Accept' : offer >= minimum;
+        return accepted ? 10 - offer : 0;
+      }, offer => `Offer ${money(offer)}`);
+      takeaway = `The smallest offer this bot accepts is ${money(10 - bestPayoff)}. A lower offer leaves both with $0.`;
       break;
     }
 
@@ -449,34 +353,12 @@ export function computeWhatYouCouldHaveGot(
     // Module 19: The Trust Game
     // -------------------------------------------------------------------------
     case 19: {
-      if (context.activeBotId === 'selfish_trustee') {
-        bestPayoff = 10;
-        bestActionLabel = '0 pts';
-        const diff = Math.round((10 - earnedPayoff) * 10) / 10;
-        if (diff > 0.05) {
-          takeaway = `Investing 0 pts would have kept your full 10 pt endowment against an unreciprocating trustee.`;
-        } else {
-          takeaway = 'Investing 0 pts was your best response against an unreciprocating trustee.';
-        }
-      } else if (context.activeBotId === 'fair_reciprocator') {
-        bestPayoff = 15;
-        bestActionLabel = '10 pts';
-        const diff = Math.round((15 - earnedPayoff) * 10) / 10;
-        if (diff > 0.05) {
-          takeaway = `Investing 10 pts would have earned you ${diff} pts more by fully utilizing the 1.5x return rate.`;
-        } else {
-          takeaway = 'Investing the maximum 10 pts was your best response, unlocking 15 pts.';
-        }
+      if (reply) {
+        bestOnGrid(0, 10, 1, sent => 10 - sent + Number(reply(sent)), sent => `Send ${sent} points`);
+        takeaway = 'For each possible transfer, add the points you held back to the amount this trustee would return.';
       } else {
-        // Opportunistic trustee: sweet spot at 6
-        bestPayoff = 12;
-        bestActionLabel = '6 pts';
-        const diff = Math.round((12 - earnedPayoff) * 10) / 10;
-        if (diff > 0.05) {
-          takeaway = `Investing 6 pts would have earned you ${diff} pts more by staying below the bot's greed threshold.`;
-        } else {
-          takeaway = 'Your investment level was an optimal best response against this trustee.';
-        }
+        comparisonAvailable = false;
+        takeaway = 'A different transfer could also change the amount returned.';
       }
       break;
     }
@@ -517,22 +399,8 @@ export function computeWhatYouCouldHaveGot(
     // Module 21: Cournot Duopoly Competition
     // -------------------------------------------------------------------------
     case 21: {
-      const botQ = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 30;
-      // Best response formula: q* = (90 - botQ) / 2
-      const optimalQ = Math.max(0, Math.round(((90 - botQ) / 2) * 10) / 10);
-      const optTotalQ = optimalQ + botQ;
-      const optPrice = Math.max(0, 100 - optTotalQ);
-      const optProfit = Math.round((optimalQ * (optPrice - 10)) / 100 * 100) / 100;
-
-      bestPayoff = optProfit;
-      bestActionLabel = `${optimalQ} units`;
-
-      const diff = Math.round((bestPayoff - earnedPayoff) * 100) / 100;
-      if (diff > 0.2) {
-        takeaway = `Producing ${optimalQ} units would have earned you $${diff.toFixed(2)} more than ${pActionStr} against the bot's ${botQ} units.`;
-      } else {
-        takeaway = `Producing ${pActionStr} was an optimal best response against the bot's ${botQ} units.`;
-      }
+      bestOnGrid(10, 45, 0.5, q => Math.round(q * (90 - q - number)) / 100, q => `${q} units`);
+      takeaway = `The other firm produced ${number} units. Your best available output balances selling more units against reducing the price on each one.`;
       break;
     }
 
@@ -540,30 +408,10 @@ export function computeWhatYouCouldHaveGot(
     // Module 22: Hotelling's Spatial Competition
     // -------------------------------------------------------------------------
     case 22: {
-      const botLoc = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 50;
-      let optLoc = 50;
-      let optShare = 50;
-
-      if (botLoc < 50) {
-        optLoc = botLoc + 1;
-        optShare = Math.round((100 - (botLoc + optLoc) / 2) * 10) / 10;
-      } else if (botLoc > 50) {
-        optLoc = botLoc - 1;
-        optShare = Math.round(((botLoc + optLoc) / 2) * 10) / 10;
-      } else {
-        optLoc = 50;
-        optShare = 50;
-      }
-
-      bestPayoff = optShare;
-      bestActionLabel = `Pos ${optLoc}`;
-
-      const diff = Math.round((bestPayoff - earnedPayoff) * 10) / 10;
-      if (diff > 1.5) {
-        takeaway = `Placing your stand at Pos ${optLoc} would have captured ${diff} more beachgoers than ${pActionStr}.`;
-      } else {
-        takeaway = `Your location placement was an effective best response, capturing ${earnedPayoff}% of beachgoers.`;
-      }
+      bestOnGrid(0, 100, 1, x => x === number ? 50
+        : x < number ? (x + number) / 2 : 100 - (x + number) / 2, x => `Location ${x}`);
+      takeaway = number === 50 ? 'Matching the rival at the center gives you half the customers.'
+        : 'Moving one step toward the center from the other cart captures the larger side of the beach.';
       break;
     }
 
@@ -622,25 +470,9 @@ export function computeWhatYouCouldHaveGot(
     // -------------------------------------------------------------------------
     case 24: {
       const trueVal = context.cvTrueValue ?? 50;
-      const bBid = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 45;
-
-      if (trueVal > bBid + 0.5) {
-        bestPayoff = Math.round((trueVal - (bBid + 0.5)) * 100) / 100;
-        bestActionLabel = `$${(bBid + 0.5).toFixed(2)}`;
-        if (earnedPayoff < bestPayoff) {
-          takeaway = `Bidding just above the bot ($${bestActionLabel}) would have secured the lease for a profit of $${bestPayoff.toFixed(2)}.`;
-        } else {
-          takeaway = `Your bid was a profitable best response, securing the lease without falling into the Winner's Curse.`;
-        }
-      } else {
-        bestPayoff = 0;
-        bestActionLabel = '$0.00 (Pass)';
-        if (earnedPayoff < 0) {
-          takeaway = `Bidding below the bot would have saved you $${Math.abs(earnedPayoff).toFixed(2)} from the Winner's Curse.`;
-        } else {
-          takeaway = `Letting the bot overpay was your best response, avoiding a Winner's Curse loss.`;
-        }
-      }
+      bestOnGrid(10, 90, 0.5, bid => bid > number ? trueVal - bid
+        : bid === number ? (trueVal - bid) / 2 : 0, money);
+      takeaway = `The other bid was ${money(number)} and the lease was worth ${money(trueVal)}. Neither figure was known when you chose.`;
       break;
     }
 
@@ -648,31 +480,13 @@ export function computeWhatYouCouldHaveGot(
     // Module 25: Dollar Auction Escalation Trap
     // -------------------------------------------------------------------------
     case 25: {
-      const bBid = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 0.5;
-      if (bBid >= 1.0) {
-        bestPayoff = 0;
-        bestActionLabel = '$0.00 (Pass)';
-        if (earnedPayoff < 0) {
-          takeaway = `Refusing to bid would have saved you $${Math.abs(earnedPayoff).toFixed(2)} from the sunk-cost escalation trap.`;
-        } else {
-          takeaway = 'Refusing to bid against an irrational escalation was your payoff-maximizing move.';
-        }
-      } else {
-        const optBid = Math.round((bBid + 0.1) * 10) / 10;
-        if (optBid < 1.0) {
-          bestPayoff = Math.round((1.0 - optBid) * 100) / 100;
-          bestActionLabel = `$${optBid.toFixed(2)}`;
-          if (earnedPayoff < bestPayoff) {
-            takeaway = `Bidding $${optBid.toFixed(2)} would have won the dollar for a profit of $${bestPayoff.toFixed(2)}.`;
-          } else {
-            takeaway = `Winning the dollar at $${optBid.toFixed(2)} captured a positive profit margin.`;
-          }
-        } else {
-          bestPayoff = 0;
-          bestActionLabel = '$0.00 (Pass)';
-          takeaway = 'Refusing to bid above $1.00 prevented escalation losses.';
-        }
-      }
+      bestOnGrid(0.10, 2.50, 0.10, bid => {
+        const other = Number(reply?.(bid) ?? number);
+        return (bid > other ? 1 : bid === other ? 0.5 : 0) - bid;
+      }, money);
+      takeaway = bestPayoff < 0
+        ? 'Every available bid loses money against this strategy. The best bid minimizes the loss.'
+        : 'Both players pay. Count $1 for a win, $0.50 for a tie or $0 for a loss before subtracting the bid.';
       break;
     }
 
@@ -680,21 +494,12 @@ export function computeWhatYouCouldHaveGot(
     // Module 26: Traveler's Dilemma
     // -------------------------------------------------------------------------
     case 26: {
-      const bClaim = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 98;
-      const optClaim = Math.max(2, bClaim - 1);
-      bestPayoff = optClaim + 2;
-      bestActionLabel = `$${optClaim}`;
-
-      const pClaim = parseFloat(pActionStr.replace(/[^0-9.]/g, '')) || 100;
-      if (pClaim > bClaim) {
-        takeaway = `Claiming $${optClaim} would have earned you the +$2 bonus ($${bestPayoff}) instead of the -$2 penalty ($${earnedPayoff}).`;
-      } else if (pClaim === bClaim) {
-        takeaway = `Claiming $${optClaim} would have earned you $1 more ($${bestPayoff}) by undercutting the bot for the +$2 bonus.`;
-      } else if (pClaim === optClaim) {
-        takeaway = `Claiming $${optClaim} was your best response, winning the maximum undercut payout ($${bestPayoff}).`;
-      } else {
-        takeaway = `Claiming $${optClaim} would have earned you $${bestPayoff - earnedPayoff} more than $${pClaim} against this opponent.`;
-      }
+      const claim = Math.max(2, number - 1);
+      bestPayoff = number === 2 ? 2 : claim + 2;
+      bestActionLabel = `$${claim}`;
+      takeaway = number === 2
+        ? 'The rival claimed the minimum. Matching pays $2 and every higher claim pays $0.'
+        : `Claiming $${claim} against $${number} wins the $2 bonus, for a total of $${bestPayoff}.`;
       break;
     }
 
@@ -702,29 +507,11 @@ export function computeWhatYouCouldHaveGot(
     // Module 27: Renewable Ocean Fishery (Ostrom Commons)
     // -------------------------------------------------------------------------
     case 27: {
-      const bEffort = parseFloat(bActionStr.replace(/[^0-9.]/g, '')) || 4;
-      // Search optimal effort in [1..10]
-      let maxHarvest = -999;
-      let optEffort = 4;
-      for (let e = 1; e <= 10; e++) {
-        const tot = e + bEffort;
-        const rev = tot > 12 ? 1.0 : tot > 8 ? 2.4 : 3.5;
-        const profit = Math.round(e * (rev - 1.5) * 10) / 10;
-        if (profit > maxHarvest) {
-          maxHarvest = profit;
-          optEffort = e;
-        }
-      }
-
-      bestPayoff = maxHarvest;
-      bestActionLabel = `${optEffort} trawlers`;
-
-      const diff = Math.round((bestPayoff - earnedPayoff) * 10) / 10;
-      if (diff > 0.5) {
-        takeaway = `Deploying ${optEffort} trawlers would have earned you ${diff} pts more by optimizing yield before stock depletion.`;
-      } else {
-        takeaway = `Your fleet effort of ${pActionStr} was an effective best response against the rival fleet.`;
-      }
+      bestOnGrid(0, 10, 1, effort => {
+        const fleet = effort + number;
+        return effort * (fleet > 12 ? -0.5 : fleet > 8 ? 0.9 : 2);
+      }, effort => `${effort} boats`);
+      takeaway = `The other fleet sent ${number} boats. The return per boat drops as the combined fleet passes 8 and 12 boats.`;
       break;
     }
 
@@ -732,34 +519,35 @@ export function computeWhatYouCouldHaveGot(
     // Module 28: Market for Lemons
     // -------------------------------------------------------------------------
     case 28: {
-      const isAccepted = bActionStr.toLowerCase().includes('accept');
-      if (isAccepted) {
-        if (earnedPayoff < 0) {
-          bestPayoff = 0;
-          bestActionLabel = 'Lower Offer / Pass';
-          takeaway = `Offering a lower price (or passing) would have avoided buying a lemon at a loss of $${Math.abs(earnedPayoff).toFixed(2)}.`;
-        } else {
-          bestPayoff = earnedPayoff;
-          bestActionLabel = pActionStr;
-          takeaway = `Your offer of ${pActionStr} was accepted and earned a positive return of $${earnedPayoff.toFixed(2)}.`;
-        }
+      if (!reply || !context.carBuyerValue) {
+        comparisonAvailable = false;
+        takeaway = 'A different offer could change the seller’s decision.';
       } else {
-        bestPayoff = 0;
-        bestActionLabel = 'Fair Value Offer';
-        takeaway = 'Your offer was rejected, resulting in a neutral $0.00 outcome.';
+        const worth = context.carBuyerValue;
+        bestOnGrid(1000, 9000, 250, price =>
+          String(reply(price)).startsWith('Accept') ? (worth - price) / 100 : 0,
+          price => `Offer $${price.toLocaleString('en-US')}`);
+        takeaway = `The car was worth $${worth.toLocaleString('en-US')} to you. Compare the lowest accepted offer with walking away at zero profit. Each $100 of profit earns $1 on the scoreboard.`;
       }
       break;
     }
 
     default: {
-      bestPayoff = earnedPayoff;
-      bestActionLabel = pActionStr;
-      takeaway = 'Your decision achieved the optimal payoff against this opponent.';
+      comparisonAvailable = false;
+      takeaway = 'Compare the observed moves and their payoffs.';
       break;
     }
   }
 
-  const isBestResponse = earnedPayoff >= bestPayoff - 0.01;
+  if (([7, 8, 9, 11, 12, 14, 21, 22, 24, 25, 26, 27].includes(moduleId) && !Number.isFinite(number))
+    || !Number.isFinite(bestPayoff) || bestPayoff + 0.001 < earnedPayoff) {
+    // Never present an unobserved or inconsistent alternative as a best reply.
+    comparisonAvailable = false;
+    bestPayoff = earnedPayoff;
+    bestActionLabel = pActionStr;
+    takeaway = 'We could not verify an alternative move for this result.';
+  }
+  const isBestResponse = comparisonAvailable && earnedPayoff >= bestPayoff - 0.001;
   const difference = Math.max(0, Math.round((bestPayoff - earnedPayoff) * 100) / 100);
 
   return {
