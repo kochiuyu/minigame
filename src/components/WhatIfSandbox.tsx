@@ -2,7 +2,10 @@ import React, { useState } from 'react';
 import { LineChart, Grid2x2, RotateCcw, Star } from 'lucide-react';
 import { GameConfig } from '../types';
 import { WhatIfMissionBanner, WhatIfMathProofExpander } from './sandbox/GamePedagogyCard';
-import { evaluateGameVerdict, MissionVerdict } from './sandbox/missionEngine';
+import {
+  auctionPreview, beachShares, carMarket, cuttingProfit, evaluateGameVerdict,
+  fisheryStock, profitText, publicPool, ultimatumSplit, type MissionVerdict,
+} from './sandbox/missionEngine';
 import { getCurriculumNumber } from '../data/curriculumOrder';
 import { PhaseSpace2DVisualizer } from './sandbox/visualizers/PhaseSpace2DVisualizer';
 import { AuctionSurplusVisualizer } from './sandbox/visualizers/AuctionSurplusVisualizer';
@@ -163,8 +166,8 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
   const hasValidMixedQ = qStarRaw > 0 && qStarRaw < 1;
 
   const hasMixedNE = hasValidMixedP && hasValidMixedQ;
-  const pStar = hasMixedNE ? Math.round(pStarRaw * 100) / 100 : 0;
-  const qStar = hasMixedNE ? Math.round(qStarRaw * 100) / 100 : 0;
+  const pStar = hasMixedNE ? pStarRaw : 0;
+  const qStar = hasMixedNE ? qStarRaw : 0;
 
   // Expected payoffs in Mixed NE
   const expPayoffP1InMixed = hasMixedNE
@@ -210,7 +213,6 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
   // Colonel Blotto (23)
   const [blottoA, setBlottoA] = useState<number>(34);
   const [blottoB, setBlottoB] = useState<number>(33);
-  const [blottoC, setBlottoC] = useState<number>(33);
   const [botBlottoA] = useState<number>(50);
   const [botBlottoB] = useState<number>(50);
   const [botBlottoC] = useState<number>(0);
@@ -329,7 +331,6 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
     setHotellingX2(60);
     setBlottoA(34);
     setBlottoB(33);
-    setBlottoC(33);
     setCvTrueV(50);
     setCvPlayerSignal(55);
     setCvMyBid(52);
@@ -394,38 +395,19 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
   // Real-time Dilemma Verdict & Mission Evaluation
   const getCurrentVerdict = (): MissionVerdict => {
     if (activeTab === 'matrix_solver') {
-      const isCoopNash = (pureNE.r1c1 && matrix.a11 > matrix.a22) || (pureNE.r2c2 && matrix.a22 > matrix.a11);
-      if (isCoopNash) {
-        return {
-          isSolved: true,
-          statusText: "DILEMMA SOLVED",
-          verdictHeadline: "Cooperative Cell is a Stable Nash Equilibrium",
-          explanation: "Neither player has an incentive to deviate unilaterally from the high-payoff mutual outcome.",
-          welfareChangeText: "Stable Mutual Equilibrium",
-          isParetoOptimal: true
-        };
-      } else if (pureCount > 0) {
-        return {
-          isSolved: false,
-          statusText: "NASH FOUND (TRAP ACTIVE)",
-          verdictHeadline: `${pureCount} Pure Strategy Nash Equilibrium Found`,
-          explanation: "Best responses intersect at stable cell(s). Adjust payoffs to see if higher mutual welfare can become stable."
-        };
-      } else if (hasMixedNE) {
-        return {
-          isSolved: false,
-          statusText: "MIXED STRATEGY EQUILIBRIUM",
-          verdictHeadline: `Mixed Equilibrium: P1 plays R1 at ${(pStar * 100).toFixed(0)}%, P2 plays C1 at ${(qStar * 100).toFixed(0)}%`,
-          explanation: "No single pure cell is stable; players must randomize to keep rivals indifferent."
-        };
-      } else {
-        return {
-          isSolved: false,
-          statusText: "CYCLICAL UNSTABLE",
-          verdictHeadline: "No Stable Equilibrium Found",
-          explanation: "Best response cycle loops endlessly without a fixed point."
-        };
-      }
+      return pureCount > 0 ? {
+        isSolved: true,
+        statusText: "Pure strategies",
+        verdictHeadline: `${pureCount} stable ${pureCount === 1 ? 'cell' : 'cells'}`,
+        explanation: "In each highlighted equilibrium, neither player can earn more by changing their own move alone.",
+      } : {
+        isSolved: false,
+        statusText: "No stable cell",
+        verdictHeadline: "The players can mix their moves",
+        explanation: hasMixedNE
+          ? `Player 1 chooses row 1 about ${(pStar * 100).toFixed(0)}% of the time. Player 2 chooses column 1 about ${(qStar * 100).toFixed(0)}% of the time. Each mix leaves the other player indifferent.`
+          : "In every cell at least one player can gain from switching.",
+      };
     }
 
     return evaluateGameVerdict(game.id, {
@@ -435,20 +417,21 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
       sucker: pdSucker,
       duopolyVal: seqDuopolyVal,
       costToEnter: seqCostToEnter,
+      marketVal: seqMarketVal,
+      firstMove: seqFirstMoveChoice,
       hasPriceMatchPolicy,
+      lowMargin: bertrand2x2LowMargin,
+      highMargin: bertrand2x2HighMargin,
       delta: discountDelta,
-      myBid,
-      trueVal: val,
-      competitorBid,
-      myContr,
+      myBid: game.id === 24 ? cvMyBid : myBid,
+      trueVal: game.id === 24 ? cvTrueV : val,
+      competitorBid: game.id === 24 ? cvRivalBid : competitorBid,
+      myContr, peerAvgContr,
       multiplier: publicMultiplier,
       resourceVal: hdResourceVal,
       injuryCost: hdInjuryCost,
       propose: ultimatumPropose,
       mao: ultimatumMAO,
-      cvMyBid,
-      cvTrueV,
-      cvRivalBid,
       effortP1: fisheryEffortP1,
       effortP2: fisheryEffortP2,
       buyerPrice: lemonBuyerPrice
@@ -458,7 +441,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
   const currentVerdict = getCurrentVerdict();
 
   return (
-    <div className="bg-[#111827] text-slate-100 rounded-2xl border border-white/[0.08] p-4 sm:p-6 space-y-5 font-sans text-xs">
+    <div className="what-if-model min-w-0 bg-[#111827] text-slate-100 rounded-2xl border border-white/[0.08] p-3.5 sm:p-6 space-y-5 font-sans text-xs">
       {/* Active Game Context & Tool Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
         <div className="min-w-0">
@@ -473,21 +456,19 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
               </>
             )}
           </div>
-          <h3 className="font-bold text-base sm:text-lg text-slate-50 tracking-tight mt-0.5">
+          <h2 className="font-bold text-xl sm:text-2xl text-slate-50 tracking-tight mt-0.5">
             {game.title}
-          </h3>
-          <p className="text-xs text-slate-400 mt-0.5 line-clamp-1 max-w-2xl">
-            {game.purpose || game.keyTakeaway}
-          </p>
+          </h2>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
           {/* Tab Switcher - Only displayed for games where 2x2 matrix analysis is actually relevant */}
           {isMatrixGame && game.id !== 999 && (
-            <div className="flex items-center gap-1 bg-[#090d16] p-1 rounded-xl border border-white/[0.08] shrink-0">
+            <div className="flex items-center gap-1 bg-[#090d16] p-1 rounded-xl border border-white/[0.08] max-w-full">
               <button
                 type="button"
                 onClick={() => setActiveTab('game_simulator')}
+                aria-pressed={activeTab === 'game_simulator'}
                 className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                   activeTab === 'game_simulator'
                     ? 'bg-blue-600 text-white'
@@ -495,11 +476,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 }`}
               >
                 <LineChart className="w-3.5 h-3.5" />
-                <span>Simulation Model</span>
+                Model
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('matrix_solver')}
+                aria-pressed={activeTab === 'matrix_solver'}
                 className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
                   activeTab === 'matrix_solver'
                     ? 'bg-blue-600 text-white'
@@ -507,7 +489,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 }`}
               >
                 <Grid2x2 className="w-3.5 h-3.5" />
-                <span>Custom 2×2 Matrix</span>
+                2×2 matrix
               </button>
             </div>
           )}
@@ -520,14 +502,14 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
             className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 hover:text-white border border-white/[0.1] cursor-pointer transition-colors active:scale-[0.98] flex items-center gap-1.5 shrink-0"
           >
             <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
-            <span>Reset to Default</span>
+            Reset
           </button>
         </div>
       </div>
 
       {/* Prominent Guiding Question, Challenge Mission & Live Dilemma Verdict */}
       <WhatIfMissionBanner
-        gameId={game.id}
+        gameId={activeTab === 'matrix_solver' ? 999 : game.id}
         gameTitle={game.title}
         gameCategory={game.category}
         verdict={currentVerdict}
@@ -739,11 +721,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     Player 1 Payoffs (Row)
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px]">
-                      <span>R1 vs C1 (a11):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-a11"><span className="sr-only">Player 1, </span>Row 1, column 1</label>
                       <span className="font-mono font-bold text-blue-300">{matrix.a11}</span>
                     </div>
                     <input
+                      id="whatif-a11"
                       type="range" min="-10" max="15" step="1"
                       value={matrix.a11}
                       onChange={e => setMatrix(prev => ({ ...prev, a11: parseInt(e.target.value, 10) }))}
@@ -751,11 +734,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px]">
-                      <span>R1 vs C2 (a12):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-a12"><span className="sr-only">Player 1, </span>Row 1, column 2</label>
                       <span className="font-mono font-bold text-blue-300">{matrix.a12}</span>
                     </div>
                     <input
+                      id="whatif-a12"
                       type="range" min="-10" max="15" step="1"
                       value={matrix.a12}
                       onChange={e => setMatrix(prev => ({ ...prev, a12: parseInt(e.target.value, 10) }))}
@@ -763,11 +747,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px]">
-                      <span>R2 vs C1 (a21):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-a21"><span className="sr-only">Player 1, </span>Row 2, column 1</label>
                       <span className="font-mono font-bold text-blue-300">{matrix.a21}</span>
                     </div>
                     <input
+                      id="whatif-a21"
                       type="range" min="-10" max="15" step="1"
                       value={matrix.a21}
                       onChange={e => setMatrix(prev => ({ ...prev, a21: parseInt(e.target.value, 10) }))}
@@ -775,11 +760,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px]">
-                      <span>R2 vs C2 (a22):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-a22"><span className="sr-only">Player 1, </span>Row 2, column 2</label>
                       <span className="font-mono font-bold text-blue-300">{matrix.a22}</span>
                     </div>
                     <input
+                      id="whatif-a22"
                       type="range" min="-10" max="15" step="1"
                       value={matrix.a22}
                       onChange={e => setMatrix(prev => ({ ...prev, a22: parseInt(e.target.value, 10) }))}
@@ -794,11 +780,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     Player 2 Payoffs (Col)
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px]">
-                      <span>C1 vs R1 (b11):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-b11"><span className="sr-only">Player 2, </span>Row 1, column 1</label>
                       <span className="font-mono font-bold text-amber-300">{matrix.b11}</span>
                     </div>
                     <input
+                      id="whatif-b11"
                       type="range" min="-10" max="15" step="1"
                       value={matrix.b11}
                       onChange={e => setMatrix(prev => ({ ...prev, b11: parseInt(e.target.value, 10) }))}
@@ -806,11 +793,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px]">
-                      <span>C2 vs R1 (b12):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-b12"><span className="sr-only">Player 2, </span>Row 1, column 2</label>
                       <span className="font-mono font-bold text-amber-300">{matrix.b12}</span>
                     </div>
                     <input
+                      id="whatif-b12"
                       type="range" min="-10" max="15" step="1"
                       value={matrix.b12}
                       onChange={e => setMatrix(prev => ({ ...prev, b12: parseInt(e.target.value, 10) }))}
@@ -818,11 +806,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px]">
-                      <span>C1 vs R2 (b21):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-b21"><span className="sr-only">Player 2, </span>Row 2, column 1</label>
                       <span className="font-mono font-bold text-amber-300">{matrix.b21}</span>
                     </div>
                     <input
+                      id="whatif-b21"
                       type="range" min="-10" max="15" step="1"
                       value={matrix.b21}
                       onChange={e => setMatrix(prev => ({ ...prev, b21: parseInt(e.target.value, 10) }))}
@@ -830,11 +819,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px]">
-                      <span>C2 vs R2 (b22):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-b22"><span className="sr-only">Player 2, </span>Row 2, column 2</label>
                       <span className="font-mono font-bold text-amber-300">{matrix.b22}</span>
                     </div>
                     <input
+                      id="whatif-b22"
                       type="range" min="-10" max="15" step="1"
                       value={matrix.b22}
                       onChange={e => setMatrix(prev => ({ ...prev, b22: parseInt(e.target.value, 10) }))}
@@ -916,7 +906,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
             const cheatGainVsCoop = pdTemptation - pdReward;
             const cheatGainVsDefect = pdPunishment - pdSucker;
             const socialLoss = 2 * (pdReward - pdPunishment);
-            const defectionDominates = pdTemptation >= pdReward && pdPunishment >= pdSucker;
+            const defectionDominates = pdTemptation > pdReward && pdPunishment > pdSucker;
 
             return (
               <div className="space-y-5">
@@ -925,7 +915,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="font-bold text-slate-50 text-sm sm:text-base tracking-tight">
-                        Prisoner's Dilemma · Payoff Anatomy &amp; Dominance Engine
+                    Compare the four payoffs
                       </h4>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono mt-1">
@@ -934,7 +924,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                       </span>
                       <span className="text-slate-600">·</span>
                       <span className={defectionDominates ? 'text-rose-400' : 'text-emerald-400'}>
-                        {defectionDominates ? 'Defect Strictly Dominates' : 'Cooperation Viable'}
+                      {defectionDominates ? 'Defection strictly dominates' : pdReward >= pdTemptation ? 'Mutual cooperation is stable' : 'Check each response'}
                       </span>
                     </div>
                   </div>
@@ -1066,11 +1056,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <div className="space-y-2.5 text-xs">
                       {/* Temptation (T) */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-amber-300">Temptation to Cheat (T):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-pd-temptation" className="font-bold text-amber-300">Temptation to Cheat (T)</label>
                           <span className="font-mono font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">{pdTemptation} pts</span>
                         </div>
                         <input
+                          id="whatif-pd-temptation" aria-valuetext={`${pdTemptation} points`}
                           type="range" min="1" max="10" step="1" value={pdTemptation}
                           onChange={e => setPdTemptation(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -1079,11 +1070,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Reward (R) */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-emerald-300">Cooperation Reward (R):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-pd-reward" className="font-bold text-emerald-300">Cooperation Reward (R)</label>
                           <span className="font-mono font-black text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/60">{pdReward} pts</span>
                         </div>
                         <input
+                          id="whatif-pd-reward" aria-valuetext={`${pdReward} points`}
                           type="range" min="0" max="8" step="1" value={pdReward}
                           onChange={e => setPdReward(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-emerald-500 cursor-pointer"
@@ -1092,11 +1084,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Punishment (P) */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-rose-300">Mutual Betrayal Penalty (P):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-pd-punishment" className="font-bold text-rose-300">Mutual Betrayal Penalty (P)</label>
                           <span className="font-mono font-black text-rose-400 bg-rose-950/60 px-2 py-0.5 rounded border border-rose-800/60">{pdPunishment} pts</span>
                         </div>
                         <input
+                          id="whatif-pd-punishment" aria-valuetext={`${pdPunishment} points`}
                           type="range" min="-3" max="5" step="1" value={pdPunishment}
                           onChange={e => setPdPunishment(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-rose-500 cursor-pointer"
@@ -1105,11 +1098,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Sucker (S) */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-slate-300">Sucker Loss (S):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-pd-sucker" className="font-bold text-slate-300">Cooperating alone (S)</label>
                           <span className="font-mono font-black text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-700">{pdSucker} pts</span>
                         </div>
                         <input
+                          id="whatif-pd-sucker" aria-valuetext={`${pdSucker} points`}
                           type="range" min="-4" max="4" step="1" value={pdSucker}
                           onChange={e => setPdSucker(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-slate-500 cursor-pointer"
@@ -1171,33 +1165,36 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Monopoly Market Value:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-seq-market-val">Monopoly Market Value</label>
                       <span className="font-mono font-bold text-blue-400">{seqMarketVal} pts</span>
                     </div>
                     <input
+                      id="whatif-seq-market-val" aria-valuetext={`${seqMarketVal} points`}
                       type="range" min="2" max="8" step="1" value={seqMarketVal}
                       onChange={e => setSeqMarketVal(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Duopoly Payoff (Both In):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-seq-duopoly-val">Duopoly Payoff (Both In)</label>
                       <span className="font-mono font-bold text-amber-400">{seqDuopolyVal} pts</span>
                     </div>
                     <input
+                      id="whatif-seq-duopoly-val" aria-valuetext={`${seqDuopolyVal} points`}
                       type="range" min="1" max="5" step="1" value={seqDuopolyVal}
                       onChange={e => setSeqDuopolyVal(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Fixed Entry Setup Cost:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-seq-cost-to-enter">Fixed Entry Setup Cost</label>
                       <span className="font-mono font-bold text-rose-400">{seqCostToEnter} pts</span>
                     </div>
                     <input
+                      id="whatif-seq-cost-to-enter" aria-valuetext={`${seqCostToEnter} points`}
                       type="range" min="0" max="4" step="0.5" value={seqCostToEnter}
                       onChange={e => setSeqCostToEnter(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-rose-500 cursor-pointer"
@@ -1206,12 +1203,13 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-slate-800/80">
-                  <span className="text-[11px] font-bold text-slate-300">Simulate First Mover Action:</span>
+                  <span className="text-[11px] font-bold text-slate-300">Your first move</span>
                   <div className="flex items-center gap-1.5">
                     {(['Launch', 'Wait'] as const).map(m => (
                       <button
                         key={m}
                         type="button"
+                        aria-pressed={seqFirstMoveChoice === m}
                         onClick={() => setSeqFirstMoveChoice(m)}
                         className={`px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
                           seqFirstMoveChoice === m ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-400/50' : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
@@ -1222,7 +1220,8 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     ))}
                   </div>
                   <span className="text-[11px] font-mono text-cyan-300">
-                    If FM plays {seqFirstMoveChoice}: SM plays {seqFirstMoveChoice === 'Launch' ? smRespToLaunch : smRespToWait} (Payoffs: FM {seqFirstMoveChoice === 'Launch' ? fmPayoffIfLaunch : fmPayoffIfWait}, SM {seqFirstMoveChoice === 'Launch' ? smEnterPayoffLaunch : smEnterPayoffWait})
+                    You earn {seqFirstMoveChoice === 'Launch' ? fmPayoffIfLaunch : fmPayoffIfWait} points.
+                    Your rival earns {Math.max(0, seqFirstMoveChoice === 'Launch' ? smEnterPayoffLaunch : smEnterPayoffWait)}.
                   </span>
                 </div>
 
@@ -1232,21 +1231,21 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                       <span>Branch A: First Mover Launches</span>
                       {fmBestChoice === 'Launch' && <span className="text-[10px] bg-emerald-950 text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-800">SPNE</span>}
                     </div>
-                    <div>SM Response: <strong className="text-amber-400">{smRespToLaunch}</strong> (Net: {smEnterPayoffLaunch.toFixed(1)} pts)</div>
-                    <div>FM Payoff: <strong className="text-emerald-400 font-bold">{fmPayoffIfLaunch} pts</strong></div>
+                    <div>Rival response <strong className="text-amber-400">{smRespToLaunch}</strong> (Entry profit {smEnterPayoffLaunch.toFixed(1)} pts)</div>
+                    <div>Your payoff <strong className="text-emerald-400 font-bold">{fmPayoffIfLaunch} pts</strong></div>
                   </div>
                   <div className={`p-3 rounded-xl border ${seqFirstMoveChoice === 'Wait' ? 'bg-blue-950/40 border-blue-500 text-blue-200' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
                     <div className="font-bold text-white mb-1 flex items-center justify-between">
                       <span>Branch B: First Mover Waits</span>
                       {fmBestChoice === 'Wait' && <span className="text-[10px] bg-emerald-950 text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-800">SPNE</span>}
                     </div>
-                    <div>SM Response: <strong className="text-amber-400">{smRespToWait}</strong> (Net: {smEnterPayoffWait.toFixed(1)} pts)</div>
-                    <div>FM Payoff: <strong className="text-rose-400 font-bold">{fmPayoffIfWait} pts</strong></div>
+                    <div>Rival response <strong className="text-amber-400">{smRespToWait}</strong> (Entry profit {smEnterPayoffWait.toFixed(1)} pts)</div>
+                    <div>Your payoff <strong className="text-rose-400 font-bold">{fmPayoffIfWait} pts</strong></div>
                   </div>
                 </div>
 
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  By launching first, the first mover seizes prime market positioning, forcing the second mover to choose between crowded duopoly competition ({seqDuopolyVal} pts) or staying out. Committing first locks in the leader advantage!
+                  If you launch, the rival would share the market. If you wait, the rival could have the market to themselves. The rival subtracts the same entry cost in either case.
                 </div>
               </div>
             );
@@ -1256,7 +1255,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
           {game.id === 3 && (() => {
             const highProfit = bertrand2x2HighMargin;
             const lowProfit = bertrand2x2LowMargin;
-            const undercutProfit = Math.round(bertrand2x2LowMargin * 2.5 * 10) / 10;
+            const undercutProfit = cuttingProfit(lowProfit, hasPriceMatchPolicy);
             return (
               <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
                 <div className="flex justify-between items-center border-b border-slate-800 pb-2">
@@ -1274,22 +1273,24 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>High Price Margin:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-bertrand2x2-high-margin">High Price Margin</label>
                       <span className="font-mono font-bold text-blue-400">{bertrand2x2HighMargin} pts</span>
                     </div>
                     <input
+                      id="whatif-bertrand2x2-high-margin" aria-valuetext={`${bertrand2x2HighMargin} points`}
                       type="range" min="2" max="6" step="1" value={bertrand2x2HighMargin}
                       onChange={e => setBertrand2x2HighMargin(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Low Price Margin:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-bertrand2x2-low-margin">Low Price Margin</label>
                       <span className="font-mono font-bold text-rose-400">{bertrand2x2LowMargin} pts</span>
                     </div>
                     <input
+                      id="whatif-bertrand2x2-low-margin" aria-valuetext={`${bertrand2x2LowMargin} points`}
                       type="range" min="0.5" max="3" step="0.5" value={bertrand2x2LowMargin}
                       onChange={e => setBertrand2x2LowMargin(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-rose-500 cursor-pointer"
@@ -1298,26 +1299,21 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                  <div className={`p-2.5 rounded-xl border ${hasPriceMatchPolicy ? 'bg-emerald-950/40 border-emerald-600 text-emerald-200' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>
-                    <div className="font-bold text-white mb-0.5">Both Price High (Collusion)</div>
-                    <div>Payoff: {highProfit} pts each {hasPriceMatchPolicy && '✓ Stable Equilibrium'}</div>
+                  <div className="p-2.5 rounded-xl border bg-slate-900 border-slate-800 text-slate-300">
+                    <div className="font-bold text-white mb-0.5">Both price high</div>
+                    <div>{highProfit} points each</div>
                   </div>
-                  <div className={`p-2.5 rounded-xl border ${!hasPriceMatchPolicy ? 'bg-rose-950/40 border-rose-600 text-rose-200' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>
-                    <div className="font-bold text-white mb-0.5">Both Price Low (Price War)</div>
-                    <div>Payoff: {lowProfit} pts each {!hasPriceMatchPolicy && '⚠️ Dominant Trap'}</div>
+                  <div className="p-2.5 rounded-xl border bg-slate-900 border-slate-800 text-slate-300">
+                    <div className="font-bold text-white mb-0.5">Both price low</div>
+                    <div>{lowProfit} points each</div>
                   </div>
                 </div>
 
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  {hasPriceMatchPolicy ? (
-                    <span className="text-emerald-300">
-                      💡 <strong>Tacit Collusion via Price Matching:</strong> By promising to match any rival price cut, you remove the rival's incentive to undercut you (they cannot steal 100% of the market). Both sellers pricing High becomes the robust equilibrium!
-                    </span>
-                  ) : (
-                    <span>
-                      Without price matching, undercutting to Low Price yields +{undercutProfit} pts when the rival prices High. Both firms defect to low prices, cutting collective industry margins in half.
-                    </span>
-                  )}
+                  {hasPriceMatchPolicy
+                    ? 'Your rival matches a cut, so you split the low-price market.'
+                    : 'If the rival stays high, a price cut earns 2.5 times the low margin in this model.'}
+                  {' '}Your payoff from cutting is {undercutProfit} points.
                 </div>
               </div>
             );
@@ -1335,11 +1331,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-[11px]">
-                    <span>Friday Traffic Concentration:</span>
+                  <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                    <label htmlFor="whatif-promo-fri-share">Friday Traffic Concentration</label>
                     <span className="font-mono font-bold text-cyan-400">{friShare}% (Mon: {otherShare}%, Wed: {otherShare}%)</span>
                   </div>
                   <input
+                    id="whatif-promo-fri-share" aria-valuetext={`${friShare}%`}
                     type="range" min="34" max="70" step="2" value={promoFriShare}
                     onChange={e => setPromoFriShare(parseInt(e.target.value, 10))}
                     className="w-full h-2 bg-slate-800 rounded accent-cyan-500 cursor-pointer"
@@ -1368,6 +1365,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                       <button
                         key={d}
                         type="button"
+                      aria-pressed={promoMyDay === d}
                         onClick={() => setPromoMyDay(d)}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
                           promoMyDay === d ? 'bg-cyan-600 text-white shadow-sm ring-1 ring-cyan-400/50' : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
@@ -1383,7 +1381,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
 
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  Because Friday has higher consumer volume ({friShare}%), both retailers are magnetically pulled to schedule promotions on Friday. However, when both promote on Friday, attention clashes and advertising ROI collapses! Unpredictable scheduling is essential to avoid destructive simultaneous ad wars.
+                  Friday draws {friShare}% of shoppers. If both stores advertise on Friday, they compete for the same audience. An earlier day attracts fewer shoppers but could give one store their full attention.
                 </div>
               </div>
             );
@@ -1405,7 +1403,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                   <span className={`font-mono font-bold text-xs px-2 py-0.5 rounded border ${
                     isCredibleDeterrence ? 'bg-emerald-950 text-emerald-300 border-emerald-800' : 'bg-rose-950 text-rose-300 border-rose-800'
                   }`}>
-                    {isCredibleDeterrence ? '✓ Credible Threat (Rival Deters)' : '⚠️ Cheap Talk (Rival Enters)'}
+                    {isCredibleDeterrence ? 'Rival stays out' : 'Rival enters'}
                   </span>
                 </div>
 
@@ -1425,11 +1423,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     </label>
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Capital Sunk Cost (K):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-deter-capacity-cost">Capital Sunk Cost (K)</label>
                       <span className="font-mono font-bold text-rose-400">{deterCapacityCost.toFixed(1)} pts</span>
                     </div>
                     <input
+                      id="whatif-deter-capacity-cost" aria-valuetext={`${deterCapacityCost.toFixed(1)} points`}
                       type="range" min="0.5" max="3.0" step="0.5" value={deterCapacityCost}
                       onChange={e => setDeterCapacityCost(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-rose-500 cursor-pointer"
@@ -1468,71 +1467,51 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
           {/* AUCTIONS (7 & 8) */}
           {(game.id === 7 || game.id === 8) && (() => {
             const isSecondPrice = game.id === 7;
-            const isWinner = myBid >= competitorBid;
-            const clearingPrice = isSecondPrice ? competitorBid : myBid;
-            const profit = isWinner ? Math.round((val - clearingPrice) * 100) / 100 : 0;
-            const optimalBid = isSecondPrice ? val : Math.round(val * 0.75 * 10) / 10;
-            const bidSurplus = val - clearingPrice;
-
+            const { outcome, price, profit } = auctionPreview(val, myBid, competitorBid, isSecondPrice);
             return (
-              <div className="space-y-4 bg-slate-950 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-xl">
-                {/* Header Strip with Live Metric Chips */}
-                <div className="flex justify-between items-center flex-wrap gap-2 border-b border-slate-800 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-white text-sm">
-                      {isSecondPrice ? 'Second-Price Vickrey Auction' : 'First-Price Sealed-Bid Auction'}
-                    </span>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
-                      {isSecondPrice ? 'Truth-Telling DSE (b* = v)' : 'Optimal Shading (b* = 3/4 v)'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-mono text-slate-400">
-                      Clearing: <strong className="text-amber-300 font-bold">${clearingPrice.toFixed(2)}</strong>
-                    </span>
-                    <span className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg border ${
-                      profit > 0
-                        ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
-                        : isWinner && profit < 0
-                        ? 'bg-rose-950 text-rose-300 border-rose-800'
-                        : 'bg-slate-900 text-slate-400 border-slate-800'
-                    }`}>
-                      {profit > 0 ? `Won: +$${profit.toFixed(2)}` : isWinner && profit < 0 ? `Winner's Curse: -$${Math.abs(profit).toFixed(2)}` : 'Lost: $0.00'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* 2-Column Visual Stage + Direct Scrubbers */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                  {/* Left: Live Interactive SVG Surplus Curve */}
-                  <div className="lg:col-span-6 space-y-2">
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                  <div className="min-w-0 order-last lg:order-first">
                     <AuctionSurplusVisualizer
                       isSecondPrice={isSecondPrice}
                       myBid={myBid}
                       trueValuation={val}
                       competitorBid={competitorBid}
                       maxBidRange={12}
-                      title={isSecondPrice ? "Vickrey Payoff & Dominance" : "1st-Price Surplus Tradeoff"}
+                      title="Your profit at each bid"
                     />
                   </div>
 
-                  {/* Right: Direct Scrubbing Sliders & Metric Chips */}
-                  <div className="lg:col-span-6 bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
-                      <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                        Live Auction Parameters
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-400">Drag to observe bid curve</span>
-                    </div>
-
-                    <div className="space-y-2.5 text-xs">
+                  <div className="min-w-0 space-y-3">
+                    <p className="text-sm leading-relaxed text-slate-200">
+                      {isSecondPrice ? 'The higher bidder wins and pays the lower bid.' : 'The higher bidder wins and pays their own bid.'}
+                      {' '}If you lose, you pay nothing.
+                    </p>
+                    <dl aria-label="Auction outcome" className="grid grid-cols-3 rounded-xl bg-slate-950/80 border border-slate-700 px-2 py-3 gap-1 text-center">
+                      <div>
+                        <dt className="text-xs text-slate-300">Result</dt>
+                        <dd className="text-sm sm:text-lg font-bold mt-1">{outcome}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-slate-300">Sale price</dt>
+                        <dd className="text-sm sm:text-lg font-bold mt-1 tabular-nums">${price.toFixed(2)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-slate-300">{outcome === 'Tied' ? 'Avg. profit' : 'Your profit'}</dt>
+                        <dd className={`text-sm sm:text-lg font-bold mt-1 tabular-nums ${profit < 0 ? 'text-rose-300' : profit > 0 ? 'text-emerald-300' : 'text-slate-100'}`}>
+                          {profitText(profit)}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="space-y-2 text-sm">
                       {/* Valuation */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-blue-300">Your Private Valuation (v):</span>
-                          <span className="font-mono font-black text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded border border-blue-800/60">${val.toFixed(1)}</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-sm">
+                          <label htmlFor="whatif-val" className="font-bold text-blue-300">Your value</label>
+                          <span className="font-mono font-black text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded border border-blue-800/60">${val.toFixed(2)}</span>
                         </div>
                         <input
+                          id="whatif-val" aria-valuetext={`$${val.toFixed(2)}`}
                           type="range" min="1" max="10" step="0.5" value={val}
                           onChange={e => setVal(parseFloat(e.target.value))}
                           className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
@@ -1541,11 +1520,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Your Bid */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-indigo-300">Your Bid (b):</span>
-                          <span className="font-mono font-black text-indigo-400 bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-800/60">${myBid.toFixed(1)}</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-sm">
+                          <label htmlFor="whatif-my-bid" className="font-bold text-indigo-300">Your bid</label>
+                          <span className="font-mono font-black text-indigo-400 bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-800/60">${myBid.toFixed(2)}</span>
                         </div>
                         <input
+                          id="whatif-my-bid" aria-valuetext={`$${myBid.toFixed(2)}`}
                           type="range" min="0" max="12" step="0.5" value={myBid}
                           onChange={e => setMyBid(parseFloat(e.target.value))}
                           className="w-full h-2 bg-slate-800 rounded accent-indigo-500 cursor-pointer"
@@ -1554,37 +1534,25 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Rival Bid */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-amber-300">Rival's Bid:</span>
-                          <span className="font-mono font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">${competitorBid.toFixed(1)}</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-sm">
+                          <label htmlFor="whatif-competitor-bid" className="font-bold text-amber-300">Rival’s bid</label>
+                          <span className="font-mono font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">${competitorBid.toFixed(2)}</span>
                         </div>
                         <input
+                          id="whatif-competitor-bid" aria-valuetext={`$${competitorBid.toFixed(2)}`}
                           type="range" min="0" max="12" step="0.5" value={competitorBid}
                           onChange={e => setCompetitorBid(parseFloat(e.target.value))}
                           className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
                         />
                       </div>
                     </div>
-
-                    {/* Glanceable Metric Chips */}
-                    <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-800 text-center font-mono">
-                      <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Nash Optimum</span>
-                        <span className="text-xs font-black text-emerald-400">${optimalBid.toFixed(1)}</span>
-                      </div>
-                      <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Surplus Margin</span>
-                        <span className={`text-xs font-black ${bidSurplus >= 0 ? 'text-blue-400' : 'text-rose-400'}`}>
-                          {bidSurplus >= 0 ? `+$${bidSurplus.toFixed(1)}` : `-$${Math.abs(bidSurplus).toFixed(1)}`}
-                        </span>
-                      </div>
-                      <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Auction Result</span>
-                        <span className={`text-xs font-black ${isWinner ? 'text-emerald-400' : 'text-slate-400'}`}>
-                          {isWinner ? 'Winner' : 'Outbid'}
-                        </span>
-                      </div>
-                    </div>
+                    {outcome === 'Tied' && <p className="text-sm text-sky-200">
+                      With equal bids you win half the time. Subtract the price from your value and halve the result to get {profitText(profit)} on average.
+                    </p>}
+                    <button type="button" onClick={() => setMyBid(val)} disabled={myBid === val}
+                      className="rounded-lg border border-blue-400/40 min-h-11 w-full font-semibold text-sm text-sky-200 hover:bg-sky-500/10 disabled:opacity-60">
+                      {myBid === val ? 'Your bid matches your value' : `Bid your value ($${val.toFixed(2)})`}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -1603,50 +1571,56 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 <div className="flex justify-between items-center border-b border-slate-800 pb-2">
                   <span className="font-bold text-white text-sm">Generalized Nash Bargaining & Threat Point Leverage</span>
                   <span className="font-mono text-emerald-400 font-bold">
-                    Agreement: (${p1Share.toFixed(1)}, ${p2Share.toFixed(1)})
+                    {pieTotalAmount < pieP1ThreatPoint + pieP2ThreatPoint
+                      ? 'No split covers both outside options'
+                      : `Agreement ($${p1Share.toFixed(1)}, $${p2Share.toFixed(1)})`}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Total Pie ($):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-pie-total-amount">Total Pie ($)</label>
                       <span className="font-mono font-bold text-cyan-400">${pieTotalAmount}</span>
                     </div>
                     <input
+                      id="whatif-pie-total-amount" aria-valuetext={`$${pieTotalAmount}`}
                       type="range" min="6" max="20" step="1" value={pieTotalAmount}
                       onChange={e => setPieTotalAmount(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-cyan-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Your Outside Option (d1):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-pie-p1-threat-point">Your Outside Option (d1)</label>
                       <span className="font-mono font-bold text-blue-400">${pieP1ThreatPoint.toFixed(1)}</span>
                     </div>
                     <input
+                      id="whatif-pie-p1-threat-point" aria-valuetext={`$${pieP1ThreatPoint.toFixed(1)}`}
                       type="range" min="0" max="4" step="0.5" value={pieP1ThreatPoint}
                       onChange={e => setPieP1ThreatPoint(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Rival's Threat Option (d2):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-pie-p2-threat-point">Rival's Threat Option (d2)</label>
                       <span className="font-mono font-bold text-amber-400">${pieP2ThreatPoint.toFixed(1)}</span>
                     </div>
                     <input
+                      id="whatif-pie-p2-threat-point" aria-valuetext={`$${pieP2ThreatPoint.toFixed(1)}`}
                       type="range" min="0" max="4" step="0.5" value={pieP2ThreatPoint}
                       onChange={e => setPieP2ThreatPoint(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Your Bargaining Power (α):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-pie-p1-power">Your Bargaining Power (α)</label>
                       <span className="font-mono font-bold text-emerald-400">{(pieP1Power * 100).toFixed(0)}%</span>
                     </div>
                     <input
+                      id="whatif-pie-p1-power" aria-valuetext={`${(pieP1Power * 100).toFixed(0)}%`}
                       type="range" min="0.1" max="0.9" step="0.05" value={pieP1Power}
                       onChange={e => setPieP1Power(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-emerald-500 cursor-pointer"
@@ -1660,7 +1634,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <span className="text-white font-bold">${netSurplus.toFixed(1)} net</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Your Agreed Share:</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Your payoff</span>
                     <span className="text-blue-400 font-bold">${p1Share.toFixed(1)} (+${(p1Share - pieP1ThreatPoint).toFixed(1)} over threat)</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
@@ -1670,7 +1644,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
 
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  John Nash proved that rational cooperative bargaining maximizes the product of surplus gains (x1 - d1)^α · (x2 - d2)^(1-α). A stronger outside option (d1) or greater impatience penalty directly boosts negotiation leverage, securing a larger slice of the pie before splitting the remaining surplus.
+                  The players first cover their outside options, then split the remainder in proportion to their bargaining power. If both options together exceed the pie, the players walk away with their outside options.
                 </div>
               </div>
             );
@@ -1696,44 +1670,48 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Signal Cost (High Type):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-signal-cost-high">Signal Cost (High Type)</label>
                       <span className="font-mono font-bold text-cyan-400">${signalCostHigh}k</span>
                     </div>
                     <input
+                      id="whatif-signal-cost-high" aria-valuetext={`$${signalCostHigh} thousand`}
                       type="range" min="1" max="5" step="0.5" value={signalCostHigh}
                       onChange={e => setSignalCostHigh(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-cyan-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Signal Cost (Low Type):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-signal-cost-low">Signal Cost (Low Type)</label>
                       <span className="font-mono font-bold text-rose-400">${signalCostLow}k</span>
                     </div>
                     <input
+                      id="whatif-signal-cost-low" aria-valuetext={`$${signalCostLow} thousand`}
                       type="range" min="3" max="9" step="0.5" value={signalCostLow}
                       onChange={e => setSignalCostLow(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-rose-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>High-Quality Wage:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-signal-wage-high">High-Quality Wage</label>
                       <span className="font-mono font-bold text-emerald-400">${signalWageHigh}k</span>
                     </div>
                     <input
+                      id="whatif-signal-wage-high" aria-valuetext={`$${signalWageHigh} thousand`}
                       type="range" min="5" max="12" step="1" value={signalWageHigh}
                       onChange={e => setSignalWageHigh(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-emerald-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Low-Quality Wage:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-signal-wage-low">Low-Quality Wage</label>
                       <span className="font-mono font-bold text-slate-400">${signalWageLow}k</span>
                     </div>
                     <input
+                      id="whatif-signal-wage-low" aria-valuetext={`$${signalWageLow} thousand`}
                       type="range" min="1" max="5" step="1" value={signalWageLow}
                       onChange={e => setSignalWageLow(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-slate-500 cursor-pointer"
@@ -1779,22 +1757,24 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Your Guess:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-beauty-guess">Your Guess</label>
                       <span className="font-mono font-bold text-blue-400">{beautyGuess}</span>
                     </div>
                     <input
+                      id="whatif-beauty-guess"
                       type="range" min="0" max="100" step="1" value={beautyGuess}
                       onChange={e => setBeautyGuess(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Assumed Group Average:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-assumed-class-avg">Assumed Group Average</label>
                       <span className="font-mono font-bold text-amber-400">{assumedClassAvg}</span>
                     </div>
                     <input
+                      id="whatif-assumed-class-avg"
                       type="range" min="0" max="100" step="1" value={assumedClassAvg}
                       onChange={e => setAssumedClassAvg(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -1811,24 +1791,19 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
           {/* PUBLIC GOODS & COMMONS (12) */}
           {game.id === 12 && (() => {
-            const total = myContr + peerAvgContr;
-            const sharedReturn = (total * publicMultiplier) / 2;
-            const myPayoff = (20 - myContr) + sharedReturn;
-            const peerPayoff = (20 - peerAvgContr) + sharedReturn;
-            const privateReturn = publicMultiplier / 2;
-            const freeRideDominant = privateReturn < 1.0;
-            const maxSurplus = 20 * publicMultiplier;
+            const { total, myPayoff, peerPayoff, privateReturn, sharedReturn } = publicPool(myContr, peerAvgContr, publicMultiplier);
+            const freeRideDominant = privateReturn < 1;
 
             return (
               <div className="space-y-4 bg-slate-950 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-xl">
                 {/* Header Strip with Live Metric Chips */}
                 <div className="flex justify-between items-center flex-wrap gap-2 border-b border-slate-800 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-white text-sm">Public Goods & Commons Free-Riding Dilemma</span>
+                    <span className="font-bold text-white text-sm">Sharing the public pool</span>
                     <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
                       freeRideDominant ? 'bg-rose-950 text-rose-300 border-rose-800' : 'bg-emerald-950 text-emerald-300 border-emerald-800'
                     }`}>
-                      {freeRideDominant ? 'Free-Riding Strictly Dominates (MPCR < 1)' : 'Cooperation Dominant (MPCR ≥ 1)'}
+                      {freeRideDominant ? 'Keeping pays more' : privateReturn === 1 ? 'Same personal payoff' : 'Giving pays more'}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
@@ -1839,21 +1814,31 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 {/* 2-Column Visual Stage + Direct Scrubbers */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                  {/* Left: Commons Growth vs Harvest Visualizer */}
-                  <div className="lg:col-span-6 space-y-2">
-                    <CommonsResourceVisualizer
-                      effortP1={myContr / 2}
-                      effortP2={peerAvgContr / 2}
-                      carryingCapacity={100}
-                      title="Public Pool Multiplier & Social Surplus"
-                    />
+                  <div className="lg:col-span-6 rounded-xl bg-slate-900 border border-slate-800 p-4 space-y-3 text-sm">
+                    <h4 className="font-semibold text-white">Where the points come from</h4>
+                    <p className="text-slate-300">You each start with 20 tokens. The {total} tokens in the pool become {(total * publicMultiplier).toFixed(1)} points, split equally.</p>
+                    {[
+                      { name: 'You', kept: 20 - myContr, score: myPayoff },
+                      { name: 'Peer', kept: 20 - peerAvgContr, score: peerPayoff },
+                    ].map(({ name, kept, score }) => (
+                      <div key={name} className="space-y-1.5">
+                        <div className="flex justify-between font-semibold text-slate-100">
+                          <span>{name}</span><span>{score.toFixed(1)} pts</span>
+                        </div>
+                        <div aria-hidden="true" className="flex overflow-hidden rounded-full h-2.5 bg-slate-800">
+                          <span className="bg-sky-400" style={{ width: `${100 * kept / 60}%` }} />
+                          <span className="bg-emerald-400" style={{ width: `${100 * sharedReturn / 60}%` }} />
+                        </div>
+                        <p className="text-xs"><span className="text-sky-300">{kept} kept</span> + <span className="text-emerald-300">{sharedReturn.toFixed(1)} from the pool</span></p>
+                      </div>
+                    ))}
                   </div>
 
                   {/* Right: Direct Scrubbing Sliders & Metric Chips */}
                   <div className="lg:col-span-6 bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-3">
                     <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
                       <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                        Contribution Scrubbers
+                        Contributions
                       </span>
                       <span className="text-[10px] font-mono text-slate-400">Scrub to alter return</span>
                     </div>
@@ -1861,11 +1846,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <div className="space-y-2.5 text-xs">
                       {/* Your Contribution */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-blue-300">Your Contribution:</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-my-contr" className="font-bold text-blue-300">Your Contribution</label>
                           <span className="font-mono font-black text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded border border-blue-800/60">{myContr} / 20 tokens</span>
                         </div>
                         <input
+                          id="whatif-my-contr" aria-valuetext={`${myContr} of 20 tokens`}
                           type="range" min="0" max="20" step="1" value={myContr}
                           onChange={e => setMyContr(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
@@ -1874,11 +1860,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Peer Contribution */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-amber-300">Peer's Contribution:</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-peer-avg-contr" className="font-bold text-amber-300">Peer's Contribution</label>
                           <span className="font-mono font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">{peerAvgContr} / 20 tokens</span>
                         </div>
                         <input
+                          id="whatif-peer-avg-contr" aria-valuetext={`${peerAvgContr} of 20 tokens`}
                           type="range" min="0" max="20" step="1" value={peerAvgContr}
                           onChange={e => setPeerAvgContr(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -1887,11 +1874,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Public Multiplier */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-emerald-300">Synergy Multiplier (r):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-public-multiplier" className="font-bold text-emerald-300">Pool multiplier</label>
                           <span className="font-mono font-black text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/60">{publicMultiplier.toFixed(1)}x</span>
                         </div>
                         <input
+                          id="whatif-public-multiplier" aria-valuetext={`${publicMultiplier.toFixed(1)}x`}
                           type="range" min="1.0" max="3.0" step="0.1" value={publicMultiplier}
                           onChange={e => setPublicMultiplier(parseFloat(e.target.value))}
                           className="w-full h-2 bg-slate-800 rounded accent-emerald-500 cursor-pointer"
@@ -1902,18 +1890,18 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     {/* Glanceable Metric Chips */}
                     <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-800 text-center font-mono">
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Marginal Return</span>
+                        <span className="text-[9px] text-slate-400 block font-sans">Per token</span>
                         <span className={`text-xs font-black ${privateReturn >= 1 ? 'text-emerald-400' : 'text-rose-400'}`}>
                           {privateReturn.toFixed(2)}x
                         </span>
                       </div>
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Total Pool Pot</span>
+                        <span className="text-[9px] text-slate-400 block font-sans">Pool</span>
                         <span className="text-xs font-black text-cyan-400">{total} tokens</span>
                       </div>
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Social Optimum</span>
-                        <span className="text-xs font-black text-emerald-400">{maxSurplus.toFixed(0)} pts</span>
+                        <span className="text-[9px] text-slate-400 block font-sans">Combined score</span>
+                        <span className="text-xs font-black text-emerald-400">{(myPayoff + peerPayoff).toFixed(1)} pts</span>
                       </div>
                     </div>
                   </div>
@@ -1934,19 +1922,20 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
             return (
               <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
                 <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                  <span className="font-bold text-white text-sm">Repeated Game Folk Theorem & Discount Factor ($\delta$)</span>
+                  <span className="font-bold text-white text-sm">Repeated cooperation</span>
                   <span className={`font-mono font-bold px-2 py-0.5 rounded border text-[10px] ${
                     sustainsCoop ? 'bg-emerald-950 text-emerald-300 border-emerald-800' : 'bg-rose-950 text-rose-300 border-rose-800'
                   }`}>
-                    {sustainsCoop ? '✓ Cooperation Sustainable' : '⚠️ Defection Inevitable'}
+                    {sustainsCoop ? 'Cooperation can last' : 'Defecting once pays more'}
                   </span>
                 </div>
                 <div>
-                  <div className="flex justify-between text-[11px]">
-                    <span>Discount Factor / Continuation Probability ($\delta$):</span>
-                    <span className="font-mono font-bold text-cyan-400">{(discountDelta * 100).toFixed(0)}% ($\delta = {discountDelta.toFixed(2)}$)</span>
+                  <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                    <label htmlFor="whatif-discount-delta">Continuation probability (δ)</label>
+                    <span className="font-mono font-bold text-cyan-400">{(discountDelta * 100).toFixed(0)}% (δ = {discountDelta.toFixed(2)})</span>
                   </div>
                   <input
+                    id="whatif-discount-delta" aria-valuetext={`${(discountDelta * 100).toFixed(0)}%`}
                     type="range" min="0.10" max="0.95" step="0.05" value={discountDelta}
                     onChange={e => setDiscountDelta(parseFloat(e.target.value))}
                     className="w-full h-2 bg-slate-800 rounded accent-cyan-500 cursor-pointer"
@@ -1954,16 +1943,16 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-xs font-mono">
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Grim Trigger Lifetime Value:</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Keep cooperating</span>
                     <span className="text-emerald-400 font-bold text-sm">{coopPresentVal} pts</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">One-Time Defection + Punishment:</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Defect once, then face punishment</span>
                     <span className="text-amber-400 font-bold text-sm">{defectPresentVal} pts</span>
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
-                  💡 <strong>Folk Theorem Threshold (δ* = 0.50):</strong> When the shadow of the future δ ≥ 0.50, the long-term cost of punishment (P = 1) outweighs the immediate temptation to cheat (T = 5), making perpetual cooperation an equilibrium.
+                  If the other player responds to a single defection by defecting forever, cooperation is worth at least as much when the chance of another round is 50% or higher.
                 </p>
               </div>
             );
@@ -1976,8 +1965,8 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
             const p = partnerStagProb / 100;
             const expStag = p * S;
             const expHare = H;
-            const riskDomThreshold = Math.round((H / S) * 100);
-            const trustsStag = partnerStagProb >= riskDomThreshold;
+            const riskDomThreshold = (H / S) * 100;
+            const trustsStag = partnerStagProb * S >= H * 100;
 
             return (
               <div className="space-y-4 bg-slate-950 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-xl">
@@ -1988,7 +1977,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
                       trustsStag ? 'bg-emerald-950 text-emerald-300 border-emerald-800' : 'bg-amber-950 text-amber-300 border-amber-800'
                     }`}>
-                      {trustsStag ? '★ Payoff Dominant (Hunt Stag)' : '⚠️ Risk Dominant Safety (Hunt Hare)'}
+                      {partnerStagProb * S === H * 100 ? 'Same expected score' : trustsStag ? 'Stag pays more' : 'Hare pays more'}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
@@ -2023,11 +2012,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <div className="space-y-2.5 text-xs">
                       {/* Stag Reward */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-emerald-300">Mutual Stag Reward (S):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-stag-reward-s" className="font-bold text-emerald-300">Mutual Stag Reward (S)</label>
                           <span className="font-mono font-black text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/60">+{stagRewardS} pts</span>
                         </div>
                         <input
+                          id="whatif-stag-reward-s" aria-valuetext={`+${stagRewardS} points`}
                           type="range" min="6" max="16" step="1" value={stagRewardS}
                           onChange={e => setStagRewardS(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-emerald-500 cursor-pointer"
@@ -2036,11 +2026,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Safe Hare Reward */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-amber-300">Safe Hare Reward (H):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-hare-reward-h" className="font-bold text-amber-300">Safe Hare Reward (H)</label>
                           <span className="font-mono font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">+{hareRewardH} pts</span>
                         </div>
                         <input
+                          id="whatif-hare-reward-h" aria-valuetext={`+${hareRewardH} points`}
                           type="range" min="2" max="6" step="1" value={hareRewardH}
                           onChange={e => setHareRewardH(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -2049,11 +2040,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Partner Trust Probability */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-cyan-300">Belief Partner Plays Stag (p):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-partner-stag-prob" className="font-bold text-cyan-300">Belief Partner Plays Stag (p)</label>
                           <span className="font-mono font-black text-cyan-400 bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-800/60">{partnerStagProb}%</span>
                         </div>
                         <input
+                          id="whatif-partner-stag-prob" aria-valuetext={`${partnerStagProb}%`}
                           type="range" min="0" max="100" step="5" value={partnerStagProb}
                           onChange={e => setPartnerStagProb(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-cyan-500 cursor-pointer"
@@ -2065,7 +2057,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-800 text-center font-mono">
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
                         <span className="text-[9px] text-slate-400 block font-sans">Trust Hurdle (p*)</span>
-                        <span className="text-xs font-black text-white">{riskDomThreshold}%</span>
+                        <span className="text-xs font-black text-white">{riskDomThreshold > 100 ? "Unreachable" : riskDomThreshold.toFixed(1) + "%"}</span>
                       </div>
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
                         <span className="text-[9px] text-slate-400 block font-sans">Expected Advantage</span>
@@ -2074,9 +2066,9 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                         </span>
                       </div>
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Equilibrium Type</span>
+                        <span className="text-[9px] text-slate-400 block font-sans">Best reply</span>
                         <span className={`text-xs font-black ${trustsStag ? 'text-emerald-400' : 'text-amber-400'}`}>
-                          {trustsStag ? 'Stag/Stag' : 'Hare/Hare'}
+                          {partnerStagProb * S === H * 100 ? 'Either' : trustsStag ? 'Stag' : 'Hare'}
                         </span>
                       </div>
                     </div>
@@ -2124,33 +2116,36 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Firm 1 Price (P1):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-bertrand-p1">Firm 1 Price (P1)</label>
                       <span className="font-mono font-bold text-blue-400">${bertrandP1}</span>
                     </div>
                     <input
+                      id="whatif-bertrand-p1" aria-valuetext={`$${bertrandP1}`}
                       type="range" min="10" max="50" step="1" value={bertrandP1}
                       onChange={e => setBertrandP1(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Firm 2 Price (P2):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-bertrand-p2">Firm 2 Price (P2)</label>
                       <span className="font-mono font-bold text-amber-400">${bertrandP2}</span>
                     </div>
                     <input
+                      id="whatif-bertrand-p2" aria-valuetext={`$${bertrandP2}`}
                       type="range" min="10" max="50" step="1" value={bertrandP2}
                       onChange={e => setBertrandP2(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Marginal Cost (MC):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-bertrand-m-c">Marginal Cost (MC)</label>
                       <span className="font-mono font-bold text-rose-400">${bertrandMC}</span>
                     </div>
                     <input
+                      id="whatif-bertrand-m-c" aria-valuetext={`$${bertrandMC}`}
                       type="range" min="5" max="25" step="1" value={bertrandMC}
                       onChange={e => setBertrandMC(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-rose-500 cursor-pointer"
@@ -2184,9 +2179,9 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
           {game.id === 15 && (() => {
             const V = hdResourceVal;
             const C = hdInjuryCost;
-            const pHawkStar = Math.min(1.0, Math.round((V / C) * 100) / 100);
-            const pDoveStar = Math.round((1 - pHawkStar) * 100) / 100;
-            const expPayoffMSNE = Math.round(((V * (C - V)) / (2 * C)) * 10) / 10;
+            const pHawkStar = Math.min(1, V / C);
+            const pDoveStar = 1 - pHawkStar;
+            const expPayoffMSNE = C > V ? (V * (C - V)) / (2 * C) : (V - C) / 2;
             const collisionProb = Math.round(Math.pow(pHawkStar, 2) * 100);
 
             return (
@@ -2200,22 +2195,24 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Resource Value (V):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-hd-resource-val">Resource Value (V)</label>
                       <span className="font-mono font-bold text-emerald-400">+{hdResourceVal} pts</span>
                     </div>
                     <input
+                      id="whatif-hd-resource-val" aria-valuetext={`+${hdResourceVal} points`}
                       type="range" min="4" max="14" step="1" value={hdResourceVal}
                       onChange={e => setHdResourceVal(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-emerald-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Collision / Injury Penalty (C):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-hd-injury-cost">Collision / Injury Penalty (C)</label>
                       <span className="font-mono font-bold text-rose-400">-{hdInjuryCost} pts</span>
                     </div>
                     <input
+                      id="whatif-hd-injury-cost" aria-valuetext={`-${hdInjuryCost} points`}
                       type="range" min="10" max="40" step="2" value={hdInjuryCost}
                       onChange={e => setHdInjuryCost(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-rose-500 cursor-pointer"
@@ -2225,7 +2222,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 <div className="grid grid-cols-3 gap-2 text-xs font-mono">
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">MSNE Mixing Ratio:</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Symmetric strategy</span>
                     <span className="text-white font-bold">{(pHawkStar * 100).toFixed(0)}% Hawk / {(pDoveStar * 100).toFixed(0)}% Dove</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
@@ -2233,13 +2230,13 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <span className="text-rose-400 font-bold">{collisionProb}% of encounters</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Expected Value in MSNE:</span>
-                    <span className="text-emerald-400 font-bold">+{expPayoffMSNE} pts</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Expected score</span>
+                    <span className="text-emerald-400 font-bold">{expPayoffMSNE.toFixed(1)} pts</span>
                   </div>
                 </div>
 
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  In the Game of Chicken, when collision cost (C) is massive relative to the prize (V), the unique symmetric mixed strategy Nash equilibrium requires players to play Hawk with probability p* = V/C. As collision consequences worsen, rational players must become more peaceful and yield more frequently!
+                  {C > V ? 'In the symmetric mixed strategy, each player chooses Hawk with probability V divided by C. A higher injury cost makes fights less frequent.' : 'When the prize covers the cost of injury, choosing Hawk against another Hawk earns at least as much as Dove.'}
                 </div>
               </div>
             );
@@ -2249,39 +2246,39 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
           {game.id === 16 && (() => {
             const offer = ultimatumPropose;
             const mao = ultimatumMAO;
-            const willAccept = offer >= mao;
-            const rejectProb = willAccept ? 0 : Math.min(100, Math.round(((mao - offer) / mao) * 100));
-            const expProposerPayoff = Math.round((10 - offer) * (1 - rejectProb / 100) * 10) / 10;
+            const { willAccept, proposer, responder } = ultimatumSplit(offer, mao);
 
             return (
               <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
                 <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                  <span className="font-bold text-white text-sm">Ultimatum Bargaining: Backward Induction vs Behavioral Inequity Aversion</span>
+                  <span className="font-bold text-white text-sm">Splitting $10</span>
                   <span className={`font-mono font-bold text-xs px-2 py-0.5 rounded border ${
                     willAccept ? 'bg-emerald-950 text-emerald-300 border-emerald-800' : 'bg-rose-950 text-rose-300 border-rose-800'
                   }`}>
-                    {willAccept ? '✓ Offer Accepted' : `⚠️ ${rejectProb}% Risk of Veto`}
+                    {willAccept ? 'Offer accepted' : 'Offer rejected'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Proposer Offer to Responder:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-ultimatum-propose">Amount offered</label>
                       <span className="font-mono font-bold text-blue-400">${offer.toFixed(1)} / $10.0</span>
                     </div>
                     <input
+                      id="whatif-ultimatum-propose" aria-valuetext={`$${offer.toFixed(1)}`}
                       type="range" min="0.5" max="9.5" step="0.5" value={ultimatumPropose}
                       onChange={e => setUltimatumPropose(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Responder Minimum Acceptable Offer (MAO):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-ultimatum-m-a-o">Minimum the responder accepts</label>
                       <span className="font-mono font-bold text-amber-400">${mao.toFixed(1)}</span>
                     </div>
                     <input
+                      id="whatif-ultimatum-m-a-o" aria-valuetext={`$${mao.toFixed(1)}`}
                       type="range" min="1.0" max="5.0" step="0.5" value={ultimatumMAO}
                       onChange={e => setUltimatumMAO(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -2289,23 +2286,19 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-xs font-mono">
+                <div className="grid grid-cols-2 gap-2 text-xs font-mono">
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Proposer Kept:</span>
-                    <span className="text-white font-bold">${(10 - offer).toFixed(1)}</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Proposer gets</span>
+                    <span className="text-white font-bold">${proposer.toFixed(2)}</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Expected Proposer Payoff:</span>
-                    <span className="text-emerald-400 font-bold">${expProposerPayoff.toFixed(1)}</span>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Theoretical SPNE:</span>
-                    <span className="text-slate-400 font-bold">Offer $0.01 (All Kept)</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Responder gets</span>
+                    <span className="text-emerald-400 font-bold">${responder.toFixed(2)}</span>
                   </div>
                 </div>
 
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  Standard backward induction predicts that a rational responder accepts any strictly positive amount ($0.01 &gt; 0), so the proposer should offer the absolute minimum. In reality, human beings possess strong negative reciprocity (inequity aversion): offers below $3.00 are routinely rejected at personal cost to punish unfair proposers!
+                  The responder accepts any offer of at least ${mao.toFixed(2)}. Below that, both get $0. Try the minimum to keep the most while still reaching a deal.
                 </div>
               </div>
             );
@@ -2329,22 +2322,24 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Heads Match Payoff (Player 1):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-pennies-match-h">Heads Match Payoff (Player 1)</label>
                       <span className="font-mono font-bold text-blue-400">+{penniesMatchH} pts</span>
                     </div>
                     <input
+                      id="whatif-pennies-match-h" aria-valuetext={`+${penniesMatchH} points`}
                       type="range" min="1" max="6" step="1" value={penniesMatchH}
                       onChange={e => setPenniesMatchH(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Tails Match Payoff (Player 1):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-pennies-match-t">Tails Match Payoff (Player 1)</label>
                       <span className="font-mono font-bold text-amber-400">+{penniesMatchT} pts</span>
                     </div>
                     <input
+                      id="whatif-pennies-match-t" aria-valuetext={`+${penniesMatchT} points`}
                       type="range" min="1" max="6" step="1" value={penniesMatchT}
                       onChange={e => setPenniesMatchT(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -2364,7 +2359,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
 
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  💡 <strong>The Mixed Strategy Invariance Paradox:</strong> Notice what happens when you raise Player 1's payoff for matching on Heads! Player 1 does <em>not</em> play Heads more frequently (they still play 50/50). Instead, <strong>Player 2</strong> plays Tails more often ({100 - p2ProbH}%) to keep Player 1 indifferent! In mixed strategy equilibria, your payoffs dictate your opponent's mixing probabilities, not your own.
+                  When a heads match pays Player 1 more, Player 2 chooses heads less often. This keeps Player 1 indifferent between heads and tails.
                 </div>
               </div>
             );
@@ -2393,22 +2388,24 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Opera Favored Payoff (a):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-battle-opera-a">Opera Favored Payoff (a)</label>
                       <span className="font-mono font-bold text-purple-400">+{battleOperaA} pts</span>
                     </div>
                     <input
+                      id="whatif-battle-opera-a" aria-valuetext={`+${battleOperaA} points`}
                       type="range" min="2" max="6" step="1" value={battleOperaA}
                       onChange={e => setBattleOperaA(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-purple-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Football Favored Payoff (b):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-battle-football-b">Football Favored Payoff (b)</label>
                       <span className="font-mono font-bold text-amber-400">+{battleFootballB} pts</span>
                     </div>
                     <input
+                      id="whatif-battle-football-b" aria-valuetext={`+${battleFootballB} points`}
                       type="range" min="2" max="6" step="1" value={battleFootballB}
                       onChange={e => setBattleFootballB(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -2432,7 +2429,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
 
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  Because both players desire coordination but clash over whose preferred event to attend, independent mixed strategies produce catastrophic miscoordination ({clashProb}% clash rate). In real life, humans resolve this deadlock using focal points, cultural conventions, or alternating turns.
+                  If each person chooses independently, the pair misses each other about {clashProb}% of the time. Agreeing on either venue in advance avoids that risk.
                 </div>
               </div>
             );
@@ -2462,33 +2459,36 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Amount Invested (S):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-trust-sent-amt">Amount Invested (S)</label>
                       <span className="font-mono font-bold text-blue-400">{sent} / 10 pts</span>
                     </div>
                     <input
+                      id="whatif-trust-sent-amt" aria-valuetext={`${sent} of 10 points`}
                       type="range" min="0" max="10" step="1" value={trustSentAmt}
                       onChange={e => setTrustSentAmt(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Investment Multiplier:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-trust-mult-factor">Investment Multiplier</label>
                       <span className="font-mono font-bold text-cyan-400">{trustMultFactor}x</span>
                     </div>
                     <input
+                      id="whatif-trust-mult-factor" aria-valuetext={`${trustMultFactor}x`}
                       type="range" min="2" max="4" step="0.5" value={trustMultFactor}
                       onChange={e => setTrustMultFactor(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-cyan-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Trustee Return Rate:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-trustee-return-rate">Trustee Return Rate</label>
                       <span className="font-mono font-bold text-emerald-400">{trusteeReturnRate}%</span>
                     </div>
                     <input
+                      id="whatif-trustee-return-rate" aria-valuetext={`${trusteeReturnRate}%`}
                       type="range" min="0" max="100" step="5" value={trusteeReturnRate}
                       onChange={e => setTrusteeReturnRate(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-emerald-500 cursor-pointer"
@@ -2527,30 +2527,32 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
             const expTerm = (1 - q) * 1 + q * (1 - q) * 3 + Math.pow(q, 2) * (1 - q) * 5 + Math.pow(q, 3) * 6;
             return (
               <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                  <span className="font-bold text-white text-sm">Centipede Trust Probability & Backward Induction</span>
-                  <span className="font-mono text-amber-400 font-bold">Opponent Pass Prob: {centipedePassProb}%</span>
+                <div className="flex flex-wrap gap-x-2 justify-between items-center border-b border-slate-800 pb-2">
+                  <label htmlFor="whatif-centipede-pass-prob" className="font-bold text-white text-sm">Chance the other player passes</label>
+                  <span className="font-mono text-amber-400 font-bold">{centipedePassProb}%</span>
                 </div>
                 <input
+                  id="whatif-centipede-pass-prob" aria-valuetext={`${centipedePassProb}%`}
                   type="range" min="0" max="100" step="5" value={centipedePassProb}
                   onChange={e => setCentipedePassProb(parseInt(e.target.value, 10))}
                   className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
                 />
+                <p className="text-sm text-slate-300">Your expected points if you move first. The other player has the same chance of passing each time. Six passes give you 6 points each.</p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
                   <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Node 1 Take (SPNE):</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Take on turn 1</span>
                     <span className="text-rose-400 font-bold">{expN1.toFixed(2)} pts</span>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Pass to Node 3:</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Take on turn 3</span>
                     <span className="text-amber-400 font-bold">{expN3.toFixed(2)} pts</span>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Pass to Node 5:</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Take on turn 5</span>
                     <span className="text-blue-400 font-bold">{expN5.toFixed(2)} pts</span>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Pass to Terminal:</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Always pass</span>
                     <span className="text-emerald-400 font-bold">{expTerm.toFixed(2)} pts</span>
                   </div>
                 </div>
@@ -2612,11 +2614,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <div className="space-y-2.5 text-xs">
                       {/* Your Output */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-blue-300">Your Output (q1):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-cournot-q1" className="font-bold text-blue-300">Your Output (q1)</label>
                           <span className="font-mono font-black text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded border border-blue-800/60">{cournotQ1} units</span>
                         </div>
                         <input
+                          id="whatif-cournot-q1" aria-valuetext={`${cournotQ1} units`}
                           type="range" min="5" max="45" step="1" value={cournotQ1}
                           onChange={e => setCournotQ1(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
@@ -2625,11 +2628,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Rival Output */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-amber-300">Rival's Output (q2):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-cournot-q2" className="font-bold text-amber-300">Rival's Output (q2)</label>
                           <span className="font-mono font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">{cournotQ2} units</span>
                         </div>
                         <input
+                          id="whatif-cournot-q2" aria-valuetext={`${cournotQ2} units`}
                           type="range" min="5" max="45" step="1" value={cournotQ2}
                           onChange={e => setCournotQ2(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -2639,22 +2643,24 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                       {/* Demand Intercept & Cost row */}
                       <div className="grid grid-cols-2 gap-2 pt-1">
                         <div className="bg-slate-950/70 p-2 rounded-lg border border-slate-800 space-y-1">
-                          <div className="flex justify-between items-center text-[10px]">
-                            <span className="font-bold text-cyan-300">Demand A:</span>
+                          <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                            <label htmlFor="whatif-cournot-demand-a" className="font-bold text-cyan-300">Demand A</label>
                             <span className="font-mono text-cyan-400 font-bold">{cournotDemandA}</span>
                           </div>
                           <input
+                            id="whatif-cournot-demand-a"
                             type="range" min="60" max="140" step="5" value={cournotDemandA}
                             onChange={e => setCournotDemandA(parseInt(e.target.value, 10))}
                             className="w-full h-1.5 bg-slate-800 rounded accent-cyan-500 cursor-pointer"
                           />
                         </div>
                         <div className="bg-slate-950/70 p-2 rounded-lg border border-slate-800 space-y-1">
-                          <div className="flex justify-between items-center text-[10px]">
-                            <span className="font-bold text-rose-300">Marginal Cost:</span>
+                          <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                            <label htmlFor="whatif-cournot-cost" className="font-bold text-rose-300">Marginal Cost</label>
                             <span className="font-mono text-rose-400 font-bold">${cournotCost}</span>
                           </div>
                           <input
+                            id="whatif-cournot-cost" aria-valuetext={`$${cournotCost}`}
                             type="range" min="0" max="30" step="2" value={cournotCost}
                             onChange={e => setCournotCost(parseInt(e.target.value, 10))}
                             className="w-full h-1.5 bg-slate-800 rounded accent-rose-500 cursor-pointer"
@@ -2686,10 +2692,9 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
           {/* HOTELLING BEACH (22) */}
           {game.id === 22 && (() => {
-            const midpoint = (hotellingX1 + hotellingX2) / 2;
-            const p1Share = hotellingX1 <= hotellingX2 ? midpoint : 100 - midpoint;
-            const p2Share = 100 - p1Share;
-            const atMinimumDiff = Math.abs(hotellingX1 - 50) <= 3 && Math.abs(hotellingX2 - 50) <= 3;
+            const { midpoint, p1Share, p2Share } = beachShares(hotellingX1, hotellingX2);
+            const together = hotellingX1 === hotellingX2;
+            const atMinimumDiff = together && hotellingX1 === 50;
 
             return (
               <div className="space-y-4 bg-slate-950 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-xl">
@@ -2700,7 +2705,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
                       atMinimumDiff ? 'bg-emerald-950 text-emerald-300 border-emerald-800' : 'bg-blue-950 text-blue-300 border-blue-800'
                     }`}>
-                      {atMinimumDiff ? '★ Principle of Minimum Differentiation (Center 50)' : 'Spatial Divergence'}
+                      {atMinimumDiff ? 'Both at the center' : together ? 'Same location, equal split' : 'Different locations'}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
@@ -2726,7 +2731,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                   <div className="lg:col-span-6 bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-3">
                     <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
                       <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                        Cart Location Scrubbers
+                        Cart locations
                       </span>
                       <span className="text-[10px] font-mono text-slate-400">Position 0 to 100 km</span>
                     </div>
@@ -2734,11 +2739,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <div className="space-y-2.5 text-xs">
                       {/* Your Location */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-blue-300">Your Location (x1):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-hotelling-x1" className="font-bold text-blue-300">Your Location (x1)</label>
                           <span className="font-mono font-black text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded border border-blue-800/60">{hotellingX1} km</span>
                         </div>
                         <input
+                          id="whatif-hotelling-x1" aria-valuetext={`${hotellingX1} km`}
                           type="range" min="0" max="100" step="1" value={hotellingX1}
                           onChange={e => setHotellingX1(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
@@ -2747,11 +2753,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Rival Location */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-amber-300">Rival's Location (x2):</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-hotelling-x2" className="font-bold text-amber-300">Rival's Location (x2)</label>
                           <span className="font-mono font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">{hotellingX2} km</span>
                         </div>
                         <input
+                          id="whatif-hotelling-x2" aria-valuetext={`${hotellingX2} km`}
                           type="range" min="0" max="100" step="1" value={hotellingX2}
                           onChange={e => setHotellingX2(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -2762,17 +2769,17 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     {/* Glanceable Metric Chips */}
                     <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-800 text-center font-mono">
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Territory Midpoint</span>
-                        <span className="text-xs font-black text-cyan-400">{midpoint.toFixed(1)} km</span>
+                        <span className="text-[9px] text-slate-400 block font-sans">Boundary</span>
+                        <span className="text-xs font-black text-cyan-400">{together ? 'Shared' : midpoint.toFixed(1) + ' km'}</span>
                       </div>
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
                         <span className="text-[9px] text-slate-400 block font-sans">Nash Center</span>
                         <span className="text-xs font-black text-emerald-400">50.0 km</span>
                       </div>
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Catchment Lead</span>
+                        <span className="text-[9px] text-slate-400 block font-sans">Share difference</span>
                         <span className={`text-xs font-black ${p1Share >= 50 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          {p1Share >= 50 ? `+${(p1Share - 50).toFixed(1)}%` : `-${(50 - p1Share).toFixed(1)}%`}
+                          {p1Share > p2Share ? '+' : ''}{(p1Share - p2Share).toFixed(1)} pp
                         </span>
                       </div>
                     </div>
@@ -2788,23 +2795,24 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
             const winA = blottoA > botBlottoA ? 1 : blottoA < botBlottoA ? 0 : 0.5;
             const winB = blottoB > botBlottoB ? 1 : blottoB < botBlottoB ? 0 : 0.5;
             const winC = myAllocC > botBlottoC ? 1 : myAllocC < botBlottoC ? 0 : 0.5;
-            const totalWins = (winA === 1 ? 1 : 0) + (winB === 1 ? 1 : 0) + (winC === 1 ? 1 : 0);
-            const wonBattle = totalWins >= 2;
+            const totalWins = [winA, winB, winC].filter(result => result === 1).length;
+            const totalLosses = [winA, winB, winC].filter(result => result === 0).length;
             return (
               <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
                 <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                  <span className="font-bold text-white text-sm">Colonel Blotto Front Allocation Simulation</span>
-                  <span className={`font-mono font-bold text-sm ${wonBattle ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {wonBattle ? 'Victory (Won ≥ 2 Fronts)' : 'Defeat (Lost ≥ 2 Fronts)'}
+                  <span className="font-bold text-white text-sm">Battle for three fronts</span>
+                  <span className={`font-semibold text-sm ${totalWins >= 2 ? 'text-emerald-400' : totalLosses >= 2 ? 'text-rose-400' : 'text-slate-200'}`}>
+                    {totalWins >= 2 ? 'You win' : totalLosses >= 2 ? 'Rival wins' : 'Draw'}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Front A (vs {botBlottoA}):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-blotto-a">Front A (vs {botBlottoA})</label>
                       <span className="font-mono font-bold text-blue-400">{blottoA}</span>
                     </div>
                     <input
+                      id="whatif-blotto-a"
                       type="range" min="0" max="100" step="1" value={blottoA}
                       onChange={e => {
                         const newA = parseInt(e.target.value, 10);
@@ -2815,16 +2823,16 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Front B (vs {botBlottoB}):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-blotto-b">Front B (vs {botBlottoB})</label>
                       <span className="font-mono font-bold text-blue-400">{blottoB}</span>
                     </div>
                     <input
+                      id="whatif-blotto-b"
                       type="range" min="0" max={100 - blottoA} step="1" value={blottoB}
                       onChange={e => {
                         const newB = parseInt(e.target.value, 10);
                         setBlottoB(newB);
-                        setBlottoC(Math.max(0, 100 - blottoA - newB));
                       }}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
@@ -2835,7 +2843,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                       <span className="font-mono font-bold text-blue-400">{myAllocC}</span>
                     </div>
                     <div className="p-2 text-center bg-slate-900 border border-slate-800 rounded-xl text-xs font-mono text-slate-300">
-                      Balance: {myAllocC} / 100 ({blottoC})
+                      100 − {blottoA} − {blottoB} = {myAllocC} left for C
                     </div>
                   </div>
                 </div>
@@ -2856,131 +2864,121 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
           {/* COMMON-VALUE OIL LEASE (24) */}
           {game.id === 24 && (() => {
-            const playerWins = cvMyBid > cvRivalBid;
-            const profit = playerWins ? cvTrueV - cvMyBid : 0;
-            const winnersCurse = playerWins && cvMyBid > cvTrueV;
+            const { outcome, profit } = auctionPreview(cvTrueV, cvMyBid, cvRivalBid, false);
             return (
               <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                  <span className="font-bold text-white text-sm">Common-Value Oil Tract Auction (Winner's Curse)</span>
-                  <span className={`font-mono font-bold text-sm ${profit > 0 ? 'text-emerald-400' : winnersCurse ? 'text-rose-400' : 'text-slate-400'}`}>
-                    {playerWins ? (winnersCurse ? `Overpaid by -$${Math.abs(profit)}!` : `Net Profit: +$${profit}`) : 'Auction Lost (Profit: $0)'}
+                <div className="flex flex-wrap gap-2 justify-between items-center border-b border-slate-800 pb-2">
+                  <span className="font-semibold text-white text-sm">Oil lease</span>
+                  <span className={`font-semibold text-sm ${profit > 0 ? 'text-emerald-300' : profit < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
+                    {outcome} · {outcome === 'Tied' ? 'Average profit' : 'Profit'} {profitText(profit)}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>True Value V:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-cv-true-v">True Value V</label>
                       <span className="font-mono font-bold text-amber-400">${cvTrueV}</span>
                     </div>
                     <input
+                      id="whatif-cv-true-v" aria-valuetext={`$${cvTrueV}`}
                       type="range" min="20" max="80" step="1" value={cvTrueV}
                       onChange={e => setCvTrueV(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Your Signal:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-cv-player-signal">Your Signal</label>
                       <span className="font-mono font-bold text-cyan-400">${cvPlayerSignal}</span>
                     </div>
                     <input
+                      id="whatif-cv-player-signal" aria-valuetext={`$${cvPlayerSignal}`}
                       type="range" min="10" max="90" step="1" value={cvPlayerSignal}
                       onChange={e => setCvPlayerSignal(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-cyan-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Your Sealed Bid:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-cv-my-bid">Your Sealed Bid</label>
                       <span className="font-mono font-bold text-blue-400">${cvMyBid}</span>
                     </div>
                     <input
+                      id="whatif-cv-my-bid" aria-valuetext={`$${cvMyBid}`}
                       type="range" min="10" max="90" step="1" value={cvMyBid}
                       onChange={e => setCvMyBid(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Rival's Bid:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-cv-rival-bid">Rival's Bid</label>
                       <span className="font-mono font-bold text-rose-400">${cvRivalBid}</span>
                     </div>
                     <input
+                      id="whatif-cv-rival-bid" aria-valuetext={`$${cvRivalBid}`}
                       type="range" min="10" max="90" step="1" value={cvRivalBid}
                       onChange={e => setCvRivalBid(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-rose-500 cursor-pointer"
                     />
                   </div>
                 </div>
-                <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  {winnersCurse ? (
-                    <span className="text-rose-400 font-semibold">
-                      ⚠️ Winner's Curse Triggered: Winning informs you that you had the most aggressively optimistic estimate among all bidders! Because your bid (${cvMyBid}) exceeded the true tract value (${cvTrueV}), victory generates an immediate net loss.
-                    </span>
-                  ) : (
-                    <span>
-                      Bid shading rule: Always discount your bid relative to your private estimate to account for the adverse selection effect of winning.
-                    </span>
-                  )}
-                </div>
+                <p className="p-3 bg-slate-900 rounded-xl text-sm text-slate-300">
+                  Your signal of ${cvPlayerSignal} is an estimate. Both players are bidding for a lease worth ${cvTrueV}.
+                  The winner pays their own bid. Equal bids give each player half the profit or loss on average.
+                </p>
               </div>
             );
           })()}
 
           {/* DOLLAR AUCTION (25) */}
           {game.id === 25 && (() => {
-            const p1Wins = dollarP1Bid > dollarP2Bid;
-            const p1Profit = p1Wins ? 1.00 - dollarP1Bid : -dollarP1Bid;
-            const p2Profit = dollarP2Bid > dollarP1Bid ? 1.00 - dollarP2Bid : -dollarP2Bid;
+            const tie = dollarP1Bid === dollarP2Bid;
+            const p1Profit = (tie ? 0.5 : dollarP1Bid > dollarP2Bid ? 1 : 0) - dollarP1Bid;
+            const p2Profit = (tie ? 0.5 : dollarP2Bid > dollarP1Bid ? 1 : 0) - dollarP2Bid;
             return (
               <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                <div className="flex flex-wrap gap-2 justify-between items-center border-b border-slate-800 pb-2">
                   <span className="font-bold text-white text-sm">The Dollar Auction Escalation Ladder</span>
                   <div className="flex items-center gap-3 font-mono text-xs">
                     <span className={`font-bold ${p1Profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      You: {p1Profit >= 0 ? `+$${p1Profit.toFixed(2)}` : `-$${Math.abs(p1Profit).toFixed(2)}`}
+                      You · {profitText(p1Profit)}
                     </span>
                     <span className={`font-bold ${p2Profit >= 0 ? 'text-emerald-400' : 'text-slate-400'}`}>
-                      Rival: {p2Profit >= 0 ? `+$${p2Profit.toFixed(2)}` : `-$${Math.abs(p2Profit).toFixed(2)}`}
+                      Rival · {profitText(p2Profit)}
                     </span>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Your Bid:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-dollar-p1-bid">Your Bid</label>
                       <span className="font-mono font-bold text-blue-400">${dollarP1Bid.toFixed(2)}</span>
                     </div>
                     <input
+                      id="whatif-dollar-p1-bid" aria-valuetext={`$${dollarP1Bid.toFixed(2)}`}
                       type="range" min="0.10" max="2.50" step="0.10" value={dollarP1Bid}
                       onChange={e => setDollarP1Bid(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Rival's Escalated Bid:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-dollar-p2-bid">Rival's Escalated Bid</label>
                       <span className="font-mono font-bold text-rose-400">${dollarP2Bid.toFixed(2)}</span>
                     </div>
                     <input
+                      id="whatif-dollar-p2-bid" aria-valuetext={`$${dollarP2Bid.toFixed(2)}`}
                       type="range" min="0.10" max="2.50" step="0.10" value={dollarP2Bid}
                       onChange={e => setDollarP2Bid(parseFloat(e.target.value))}
                       className="w-full h-2 bg-slate-800 rounded accent-rose-500 cursor-pointer"
                     />
                   </div>
                 </div>
-                <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 space-y-1.5 text-[11px] text-slate-300">
-                  <div className="font-bold text-white flex justify-between">
-                    <span>Sunk Cost Trap Diagnostic:</span>
-                    <span className="text-amber-400 font-mono">
-                      {dollarP1Bid >= 1.0 ? 'Overpayment Phase (Bid > $1)' : 'Bargain Phase (Bid < $1)'}
-                    </span>
-                  </div>
-                  <p>
-                    Because the second-place bidder forfeits their full bid, when you have bid $0.80 and rival bids $0.90, folding loses $0.80 while bidding $1.00 breaks even (loss of 0). Once bids cross $1.00, bidding $1.10 loses only $0.10 instead of $0.90—entangling players in an escalating trap!
-                  </p>
-                </div>
+                <p className="p-3 bg-slate-900 rounded-xl text-sm text-slate-300">
+                  Both players pay their bids. {tie ? 'Equal bids split the dollar, so each player receives $0.50 before paying.'
+                    : 'The higher bidder collects $1. Even the winner loses money when the winning bid exceeds $1.'}
+                </p>
               </div>
             );
           })()}
@@ -3007,33 +3005,36 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Your Claim:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-traveler-claim1">Your Claim</label>
                       <span className="font-mono font-bold text-blue-400">${travelerClaim1}</span>
                     </div>
                     <input
+                      id="whatif-traveler-claim1" aria-valuetext={`$${travelerClaim1}`}
                       type="range" min="2" max="100" step="1" value={travelerClaim1}
                       onChange={e => setTravelerClaim1(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Rival Claim:</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-traveler-claim2">Rival Claim</label>
                       <span className="font-mono font-bold text-amber-400">${travelerClaim2}</span>
                     </div>
                     <input
+                      id="whatif-traveler-claim2" aria-valuetext={`$${travelerClaim2}`}
                       type="range" min="2" max="100" step="1" value={travelerClaim2}
                       onChange={e => setTravelerClaim2(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px]">
-                      <span>Bonus / Penalty (R):</span>
+                    <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                      <label htmlFor="whatif-traveler-reward-r">Bonus / Penalty (R)</label>
                       <span className="font-mono font-bold text-emerald-400">±${travelerRewardR}</span>
                     </div>
                     <input
+                      id="whatif-traveler-reward-r" aria-valuetext={`±$${travelerRewardR}`}
                       type="range" min="1" max="10" step="1" value={travelerRewardR}
                       onChange={e => setTravelerRewardR(parseInt(e.target.value, 10))}
                       className="w-full h-2 bg-slate-800 rounded accent-emerald-500 cursor-pointer"
@@ -3041,7 +3042,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                   </div>
                 </div>
                 <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 text-[11px] text-slate-300">
-                  Unique Nash equilibrium by iterated strict dominance is <strong className="text-rose-400 font-mono">($2, $2)</strong>. Yet real human subjects playing ($98, $100) receive $100 and $96—proving that strict backward induction can be disastrously ill-conditioned!
+                  If both players claim the same amount, each gets that amount. For unequal claims, start with the lower claim. Add the bonus for the lower claimant and subtract it for the other.
                 </div>
               </div>
             );
@@ -3050,7 +3051,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
           {/* RENEWABLE OCEAN FISHERY (27) */}
           {game.id === 27 && (() => {
             const totalEffort = fisheryEffortP1 + fisheryEffortP2;
-            const stockRemaining = Math.max(0, carryingCapacity - totalEffort * 6);
+            const stockRemaining = fisheryStock(totalEffort, carryingCapacity);
             const catchPerBoat = stockRemaining * 0.4;
             const boatOperatingCost = 8;
             const p1NetProfit = Math.round(fisheryEffortP1 * (catchPerBoat - boatOperatingCost));
@@ -3063,11 +3064,11 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 {/* Header Strip with Live Metric Chips */}
                 <div className="flex justify-between items-center flex-wrap gap-2 border-b border-slate-800 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-white text-sm">Bioeconomic Fishery Stock Dynamics & Biomass Growth</span>
+                    <span className="font-bold text-white text-sm">Fish stock and fleet profits</span>
                     <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
                       isSustainable ? 'bg-emerald-950 text-emerald-300 border-emerald-800' : 'bg-rose-950 text-rose-300 border-rose-800'
                     }`}>
-                      {isSustainable ? '✓ Sustainable Harvest (Effort ≤ 6)' : '⚠️ Overfishing Trap (Stock Depletion)'}
+                      {isSustainable ? 'Within limit' : 'Above limit'}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
@@ -3089,7 +3090,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                       effortP1={fisheryEffortP1}
                       effortP2={fisheryEffortP2}
                       carryingCapacity={carryingCapacity}
-                      title="Logistic Biomass Regeneration vs Catch Rate"
+                      title="Fish left after this season"
                     />
                   </div>
 
@@ -3105,11 +3106,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                     <div className="space-y-2.5 text-xs">
                       {/* Your Fleet */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-blue-300">Your Fleet:</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-fishery-effort-p1" className="font-bold text-blue-300">Your Fleet</label>
                           <span className="font-mono font-black text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded border border-blue-800/60">{fisheryEffortP1} trawlers</span>
                         </div>
                         <input
+                          id="whatif-fishery-effort-p1" aria-valuetext={`${fisheryEffortP1} trawlers`}
                           type="range" min="0" max="10" step="1" value={fisheryEffortP1}
                           onChange={e => setFisheryEffortP1(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-blue-500 cursor-pointer"
@@ -3118,11 +3120,12 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
                       {/* Rival Fleet */}
                       <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                        <div className="flex justify-between items-center text-[11px]">
-                          <span className="font-bold text-amber-300">Rival Fleet:</span>
+                        <div className="flex flex-wrap gap-x-2 justify-between items-center text-xs">
+                          <label htmlFor="whatif-fishery-effort-p2" className="font-bold text-amber-300">Rival Fleet</label>
                           <span className="font-mono font-black text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/60">{fisheryEffortP2} trawlers</span>
                         </div>
                         <input
+                          id="whatif-fishery-effort-p2" aria-valuetext={`${fisheryEffortP2} trawlers`}
                           type="range" min="0" max="10" step="1" value={fisheryEffortP2}
                           onChange={e => setFisheryEffortP2(parseInt(e.target.value, 10))}
                           className="w-full h-2 bg-slate-800 rounded accent-amber-500 cursor-pointer"
@@ -3143,7 +3146,7 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                         </span>
                       </div>
                       <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-                        <span className="text-[9px] text-slate-400 block font-sans">Catch Per Boat</span>
+                        <span className="text-[9px] text-slate-400 block font-sans">Revenue per boat</span>
                         <span className="text-xs font-black text-cyan-400">${catchPerBoat.toFixed(1)}</span>
                       </div>
                     </div>
@@ -3155,27 +3158,22 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
 
           {/* MARKET FOR LEMONS (28) */}
           {game.id === 28 && (() => {
-            // Quality theta in [2000, 8000]. Seller cost = theta, Buyer value = 1.2 * theta.
-            // Sellers sell if buyerPrice >= theta.
-            const maxQualitySupplied = Math.min(8000, Math.max(2000, lemonBuyerPrice));
-            const avgQuality = (2000 + maxQualitySupplied) / 2;
-            const buyerValue = 1.2 * avgQuality;
-            const buyerProfit = lemonBuyerPrice >= 2000 ? Math.round(buyerValue - lemonBuyerPrice) : 0;
-            const pctPeaches = Math.max(0, Math.min(100, Math.round(((maxQualitySupplied - 2000) / 6000) * 100)));
+            const { avgQuality, buyerValue, buyerProfit, sellerShare } = carMarket(lemonBuyerPrice);
             return (
               <div className="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
                 <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-                  <span className="font-bold text-white text-sm">Akerlof's Market for Lemons Adverse Selection</span>
+                  <span className="font-bold text-white text-sm">The market for used cars</span>
                   <span className={`font-mono font-bold ${buyerProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    Buyer Profit: ${buyerProfit.toLocaleString()}
+                    Buyer profit per car {sellerShare ? profitText(buyerProfit) : 'n/a'}
                   </span>
                 </div>
                 <div>
-                  <div className="flex justify-between text-[11px]">
-                    <span>Buyer Offer Price:</span>
+                  <div className="flex flex-wrap gap-x-2 justify-between text-xs">
+                    <label htmlFor="whatif-lemon-buyer-price">Buyer Offer Price</label>
                     <span className="font-mono font-bold text-cyan-400">${lemonBuyerPrice.toLocaleString()}</span>
                   </div>
                   <input
+                    id="whatif-lemon-buyer-price" aria-valuetext={`$${lemonBuyerPrice.toLocaleString()}`}
                     type="range" min="1000" max="9000" step="250" value={lemonBuyerPrice}
                     onChange={e => setLemonBuyerPrice(parseInt(e.target.value, 10))}
                     className="w-full h-2 bg-slate-800 rounded accent-cyan-500 cursor-pointer"
@@ -3183,20 +3181,20 @@ export const WhatIfSandbox: React.FC<WhatIfSandboxProps> = ({
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-xs font-mono">
                   <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Avg Quality Sold:</span>
-                    <span className="text-white font-bold">${avgQuality.toFixed(0)}</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Average seller value</span>
+                    <span className="text-white font-bold">{avgQuality === null ? 'No trade' : '$' + avgQuality.toFixed(0)}</span>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Expected Value:</span>
-                    <span className="text-emerald-400 font-bold">${buyerValue.toFixed(0)}</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Average buyer value</span>
+                    <span className="text-emerald-400 font-bold">{buyerValue === null ? 'No trade' : '$' + buyerValue.toFixed(0)}</span>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block font-sans">Market Quality Mix:</span>
-                    <span className="text-amber-400 font-bold">{pctPeaches}% High Quality</span>
+                    <span className="text-[10px] text-slate-400 block font-sans">Sellers willing to sell</span>
+                    <span className="text-amber-400 font-bold">{(sellerShare * 100).toFixed(1)}%</span>
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
-                  Because buyers cannot observe quality prior to purchase, high-quality car owners refuse to sell below their valuation. The pool of cars degrades into low-value lemons, causing the entire market to unravel unless warranties or certifications bridge the information gap.
+                  Seller values are evenly spread from $2,000 to $8,000. Each car is worth 20% more to the buyer than to its seller. The buyer makes one offer without seeing the car’s quality.
                 </p>
               </div>
             );

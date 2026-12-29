@@ -343,144 +343,144 @@ export interface GameQuickChips {
 
 export const GAME_QUICK_CHIPS: Record<number, GameQuickChips> = {
   1: {
-    role: "Suspect in isolated interrogation",
-    choices: "Cooperate (stay silent) or Defect (confess)",
-    howYouWin: "Both cooperate for 2 pts; avoid mutual defection trap"
+    role: "You and another suspect are questioned separately.",
+    choices: "Stay silent (Cooperate) or confess (Defect).",
+    howYouWin: "If both stay silent, each gets 2. If both confess, each gets 1. If only one confesses, they get 3 and the other gets 0."
   },
   2: {
-    role: "Disruptive startup founder (First Mover)",
-    choices: "Launch now or Wait & refine product",
-    howYouWin: "Launch to claim 4 pts if rival stays out"
+    role: "You run a startup. Your rival decides whether to enter.",
+    choices: "Launch now or wait.",
+    howYouWin: "Launching earns 4 points alone or 2 with a rival. Waiting earns 1 if they enter, otherwise 0."
   },
   3: {
-    role: "Service station owner on desert highway",
-    choices: "High Price ($4) or Low Price ($3)",
-    howYouWin: "Undercut rival for 3 pts; avoid price war"
+    role: "You set the price at a service station.",
+    choices: "Charge $4 or $3.",
+    howYouWin: "Matching at $4 pays 2 each. Matching at $3 pays 1 each. Otherwise the cheaper station gets 3 and its rival gets 0."
   },
   4: {
-    role: "Retail marketing director scheduling promotions",
-    choices: "Pick Monday, Wednesday, or Friday",
-    howYouWin: "Pick a different day than rival to earn 1 pt"
+    role: "You schedule a promotion at a store.",
+    choices: "Choose Monday, Wednesday or Friday.",
+    howYouWin: "Different days earn both stores 1 point. A clash leaves both with 0."
   },
   5: {
-    role: "Dominant battery incumbent facing entry",
-    choices: "Commit capacity or Stay Flexible",
-    howYouWin: "Credibly commit to deter rival and keep 4 pts"
+    role: "You face a rival entering your market.",
+    choices: "Commit to more capacity or stay flexible.",
+    howYouWin: "Earn 4 if the rival stays out. If they enter, you lose 2 after committing or earn 2 by staying flexible."
   },
   6: {
-    role: "Long-term auto supplier across 5 rounds",
-    choices: "Cooperate or Defect each monthly round",
-    howYouWin: "Build sustained trust to earn $2.00 per round"
+    role: "You work with the same supplier for five rounds.",
+    choices: "Cooperate or defect each round.",
+    howYouWin: "If both cooperate, each gets $2. If both defect, each gets $1. A lone defector gets $3 and the partner gets $0."
   },
   7: {
-    role: "Private art collector in sealed auction",
-    choices: "Submit sealed bid ($0 to $12)",
-    howYouWin: "Bid true valuation to win at second-highest price"
+    role: "You want to buy a painting. Only you know its value to you.",
+    choices: "Make a sealed bid from $0 to $12.",
+    howYouWin: "The higher bidder pays the other bid. Your profit is your value minus that price. A tie halves the profit."
   },
   8: {
-    role: "Defense aviation contractor bidding on contract",
-    choices: "Submit sealed pay-as-bid ($0 to $12)",
-    howYouWin: "Shade bid below valuation to balance profit and win odds"
+    role: "You bid for a contract with a private value.",
+    choices: "Make a sealed bid from $0 to $12.",
+    howYouWin: "The higher bidder pays their own bid. Your profit is your value minus that price. A tie halves the profit."
   },
   9: {
-    role: "Joint venture partner dividing 10 points",
-    choices: "Demand a share of 10 points",
-    howYouWin: "Demand maximum points while keeping total sum ≤ 10"
+    role: "You and a partner divide 10 points.",
+    choices: "Ask for a share from 0 to 10.",
+    howYouWin: "If the requests total 10 or less, each gets their request. If they exceed 10, each gets 1 point."
   },
   10: {
-    role: "Job candidate with private quality type",
-    choices: "Earn costly degree or Direct work",
-    howYouWin: "Signal high quality credibly to secure top wage"
+    role: "Only you know the quality of your product.",
+    choices: "Pay to signal quality or skip the signal.",
+    howYouWin: "A trusting buyer earns you 10 points, otherwise 3. Signaling costs 2 for high quality or 5 for low quality."
   },
   11: {
-    role: "Financial trader outguessing the market",
-    choices: "Pick an integer guess from 0 to 100",
-    howYouWin: "Guess closest to 2/3 of average of all guesses"
+    role: "You predict how another trader will guess.",
+    choices: "Pick a whole number from 0 to 100.",
+    howYouWin: "The closest guess to two thirds of the average wins 10 points. A tie pays 5 each."
   },
   12: {
-    role: "Community member with 20 resource tokens",
-    choices: "Contribute 0 to 20 tokens to pool",
-    howYouWin: "Coordinate contributions to multiply pool returns by 1.6x"
+    role: "You have 20 tokens to keep or share.",
+    choices: "Contribute 0 to 20 tokens to the common pool.",
+    howYouWin: "Keep unspent tokens. Each player also earns 0.8 points per token in the pool."
   },
   13: {
-    role: "Member of cooperative hunting team",
-    choices: "Hunt Stag (trust) or Hare (safe)",
-    howYouWin: "Both hunt Stag to capture 10 pts each"
+    role: "You and a partner hunt in the same forest.",
+    choices: "Hunt a stag together or a hare alone.",
+    howYouWin: "Hare earns 4 points. Stag earns 10 if both hunt stag, otherwise 0."
   },
   14: {
-    role: "Chemical manufacturer setting gallon price",
-    choices: "Set product price between $10 and $50",
-    howYouWin: "Undercut rival by 1 cent without pricing below cost"
+    role: "You sell a product that costs $10 per unit.",
+    choices: "Set a whole-dollar price from $10 to $50.",
+    howYouWin: "The lower price wins all sales. Equal prices split sales. Each unit earns its price minus $10."
   },
   15: {
-    role: "Contender over shared territory and prey",
-    choices: "Dove (peaceful share) or Hawk (fight)",
-    howYouWin: "Fight if rival yields; avoid catastrophic mutual fight"
+    role: "You and a rival want the same territory.",
+    choices: "Choose Dove to share or Hawk to fight.",
+    howYouWin: "Two Doves get 3 each. Two Hawks lose 10 each. A lone Hawk gets 6 and the Dove gets 0."
   },
   16: {
-    role: "Proposer dividing $10 cash pot",
-    choices: "Offer $0 to $10 to responder",
-    howYouWin: "Keep largest share while offering enough to avoid rejection"
+    role: "You divide $10 with a partner.",
+    choices: "Offer your partner $0 to $10.",
+    howYouWin: "If they accept, you keep the rest. Rejection leaves both with $0."
   },
   17: {
-    role: "Matcher trying to match opponent's coin",
-    choices: "Heads or Tails",
-    howYouWin: "Match opponent's coin face to win 2 pts"
+    role: "You want to match the other player’s coin.",
+    choices: "Choose heads or tails.",
+    howYouWin: "Matching earns you 2 points. A mismatch gives the other player 2 points."
   },
   18: {
-    role: "Partner selecting evening entertainment",
-    choices: "Opera (your favorite) or Football",
-    howYouWin: "Coordinate on same event; avoid clash on separate events"
+    role: "You prefer opera. Your partner prefers football.",
+    choices: "Pick opera or football.",
+    howYouWin: "If you meet, you earn 3 at the opera or 2 at football. Separate plans earn 0."
   },
   19: {
-    role: "Investor with 10 endowment points",
-    choices: "Send 0 to 10 points (tripled by trustee)",
-    howYouWin: "Invest in trustworthy partner to maximize returned payout"
+    role: "You invest part of your 10 points with a partner.",
+    choices: "Send 0 to 10 points. The amount triples.",
+    howYouWin: "You keep what you held back, plus whatever your partner returns."
   },
   20: {
-    role: "You and the bot take turns",
-    choices: "Take ends the game; Pass gives the bot a turn",
-    howYouWin: "Each Pass earns 1 point for both; six Passes give 6 points each"
+    role: "You and the bot take turns on a shared project.",
+    choices: "Take to end the project or pass the turn.",
+    howYouWin: "Each Pass earns both players 1 point. Take earns you 2 extra. Six passes earn 6 each."
   },
   21: {
-    role: "Crude oil refinery operations manager",
-    choices: "Choose output quantity (10 to 45 units)",
-    howYouWin: "Balance production volume against market-clearing price drops"
+    role: "You run one of two oil refineries.",
+    choices: "Produce 10 to 45 units.",
+    howYouWin: "More output lowers the price. Multiply your output by the price minus $10, then divide by 100 for your score."
   },
   22: {
-    role: "Ice cream vendor on boardwalk beach",
-    choices: "Choose stand position along 0 to 100",
-    howYouWin: "Locate near center (50) to capture majority of beachgoers"
+    role: "You sell ice cream on a beach.",
+    choices: "Place your stand between 0 and 100.",
+    howYouWin: "Customers choose the closer stand. Your score is your percentage of customers."
   },
   23: {
-    role: "General commanding 100 battalions",
-    choices: "Allocate 100 troops across Fronts A, B, C",
-    howYouWin: "Win troop majority on 2 of 3 battlefronts"
+    role: "You command 100 battalions.",
+    choices: "Divide all 100 across three fronts.",
+    howYouWin: "More troops win a front. Win more fronts for 1 point, lose for −1 or tie for 0."
   },
   24: {
-    role: "Offshore exploration oil tract bidder",
-    choices: "Submit sealed bid based on noisy seismic signal",
-    howYouWin: "Discount bid below estimate to avoid winner's curse"
+    role: "You have an estimate of an oil lease’s value.",
+    choices: "Make a sealed bid from $10 to $90.",
+    howYouWin: "The winner earns the lease value minus their bid. Losing earns $0. A tie splits the gain or loss."
   },
   25: {
-    role: "Auction participant bidding on $1 bill",
-    choices: "Bid $0.10 to $2.50 or fold",
-    howYouWin: "Win bill under $1.00; avoid escalating sunk costs"
+    role: "You bid for a $1 bill.",
+    choices: "Bid from $0.10 to $2.50.",
+    howYouWin: "Both pay their bids. The higher bidder gets $1. A tie splits the dollar."
   },
   26: {
-    role: "Airline passenger claiming lost luggage",
-    choices: "Claim integer value from $2 to $100",
-    howYouWin: "Claim lowest to earn +$2 reward over rival's claim"
+    role: "Your airline lost two identical suitcases.",
+    choices: "Claim a whole dollar amount from $2 to $100.",
+    howYouWin: "Both get the lower claim. The lower claimant earns $2 extra and the other loses $2. Equal claims pay as written."
   },
   27: {
-    role: "Commercial ocean trawler fleet admiral",
-    choices: "Deploy 0 to 10 trawler vessels",
-    howYouWin: "Maintain sustainable harvest to avoid breeding stock collapse"
+    role: "You share a fishing ground with another fleet.",
+    choices: "Send out 0 to 10 boats.",
+    howYouWin: "Each boat earns 2 points up to 8 boats combined, 0.9 at 9 to 12, and loses 0.5 beyond 12."
   },
   28: {
-    role: "Car buyer negotiating in used vehicle market",
-    choices: "Offer purchase price ($1,000 to $9,000)",
-    howYouWin: "Offer enough to attract peaches without overpaying for lemons"
+    role: "You want a used car. Only the seller knows its quality.",
+    choices: "Offer $1,000 to $9,000.",
+    howYouWin: "If accepted, subtract your offer from the car’s value to you, then divide by 100. A refusal earns $0."
   }
 };
 

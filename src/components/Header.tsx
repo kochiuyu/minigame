@@ -59,30 +59,31 @@ export const Header: React.FC<HeaderProps> = ({
   }> = [
     { id: 'solo', label: 'Solo Lab', mobileLabel: 'Solo', Icon: FlaskConical },
     { id: 'sandbox', label: 'What-If Lab', mobileLabel: 'What-If', Icon: SlidersHorizontal },
-    { id: 'live', label: 'Live Class', mobileLabel: 'Live', Icon: Users }
+    { id: 'live', label: 'Live Class', mobileLabel: 'Live Class', Icon: Users }
   ];
 
   return (
     <header className="sticky top-0 z-30 w-full bg-[#090d16]/90 backdrop-blur-md border-b border-white/[0.08]">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="max-w-7xl mx-auto px-2 sm:px-6 min-h-14 flex items-center justify-between gap-1 sm:gap-4">
         {/* Zone 1: Clean Brand Wordmark */}
         <button
           type="button"
           onClick={() => onSelectMode('solo')}
-          className="flex items-center gap-2.5 shrink-0 cursor-pointer group text-left rounded-lg py-1"
+          aria-label="Game Theory Lab home"
+          className="flex items-center min-h-10 gap-2.5 shrink-0 cursor-pointer group text-left rounded-lg py-1"
         >
           <span className="h-7 w-7 rounded-lg bg-blue-600/15 border border-blue-400/30 flex items-center justify-center font-mono font-bold text-sky-400 text-sm shrink-0 group-hover:border-sky-400/50 transition-colors">
             Γ
           </span>
-          <span className="text-sm sm:text-[15px] font-bold tracking-tight text-slate-50 whitespace-nowrap">
-            Game Theory <span className="text-slate-400 font-medium hidden sm:inline">Lab</span>
+          <span className="hidden min-[510px]:inline text-sm sm:text-[15px] font-bold tracking-tight text-slate-50 whitespace-nowrap">
+            Game Theory <span className="text-slate-400 font-medium ">Lab</span>
           </span>
         </button>
 
         {/* Zone 2: Single-Line Platform Navigation */}
         <nav
           aria-label="Workspace modes"
-          className="flex items-center gap-0.5 sm:gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.08] shrink-0"
+          className="flex items-center gap-0.5 sm:gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.08] min-w-0 max-sm:flex-1"
         >
           {navItems.map(({ id, label, mobileLabel, Icon }) => {
             const active = currentMode === id;
@@ -91,14 +92,15 @@ export const Header: React.FC<HeaderProps> = ({
                 key={id}
                 type="button"
                 onClick={() => onSelectMode(id)}
+                aria-label={label}
                 aria-current={active ? 'page' : undefined}
-                className={`min-h-[34px] px-2.5 sm:px-3.5 py-1 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                className={`min-h-10 px-1 sm:px-2 lg:px-3.5 max-sm:flex-1 py-1 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   active
                     ? 'bg-blue-600 text-white'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05]'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <Icon className="hidden min-[390px]:inline w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">{label}</span>
                 <span className="sm:hidden">{mobileLabel}</span>
               </button>
@@ -107,7 +109,7 @@ export const Header: React.FC<HeaderProps> = ({
         </nav>
 
         {/* Zone 3: Single Clean Contextual Action / Account Control */}
-        <div className="flex items-center gap-2 shrink-0 relative">
+        <div className={`items-center gap-2 shrink-0 relative ${!isAuthenticated || currentMode === 'live' ? 'hidden md:flex' : 'flex'}`}>
           {currentMode === 'live' && onSelectWeek && allWeeks.length > 0 && (
             <button
               type="button"
@@ -130,24 +132,24 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={onOpenSignIn}
-                className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 border border-white/[0.12] transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                className="min-h-10 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 border border-white/[0.12] transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
               >
-                <span className="hidden sm:inline">Join Live Class</span>
-                <span className="sm:hidden">Join</span>
+                <span>Join Live Class</span>
                 <ArrowUpRight className="w-3.5 h-3.5 text-sky-400" />
               </button>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-0.5 sm:gap-2">
                 {isStudent ? (
                   <button
                     type="button"
                     onClick={() => setIsProfileOpen(prev => !prev)}
-                    className="min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer flex items-center gap-1.5"
+                    aria-expanded={isProfileOpen}
+                    className="min-h-10 px-2 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer flex items-center gap-1.5"
                     title="View student profile"
                   >
                     <UserCircle2 className="w-4 h-4 text-sky-400 shrink-0" />
                     <span className="hidden md:inline max-w-[140px] truncate">{authSession?.alias || authSession?.name}</span>
-                    <span className="md:hidden font-mono">{authSession?.id || 'ID'}</span>
+                    <span className="sr-only md:hidden">My profile</span>
                   </button>
                 ) : (
                   <span className="hidden md:inline text-xs font-medium text-slate-300 px-1.5">
@@ -158,7 +160,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.06] border border-white/[0.08] transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="min-h-10 px-2 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.06] border border-white/[0.08] transition-colors cursor-pointer flex items-center gap-1.5"
                   title="Sign out"
                 >
                   <LogOut className="w-3.5 h-3.5" />

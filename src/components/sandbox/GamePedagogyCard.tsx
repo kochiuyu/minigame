@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
-import { Target, CheckCircle2, AlertTriangle, Sigma, ChevronRight } from 'lucide-react';
+import React from 'react';
+import { Target, CheckCircle2, Sigma, ChevronRight } from 'lucide-react';
 import { PEDAGOGY_DATA, GamePedagogy } from './pedagogyData';
 import { GAME_MISSIONS, MissionVerdict } from './missionEngine';
-import { getCurriculumNumber } from '../../data/curriculumOrder';
 
 interface WhatIfMissionBannerProps {
   gameId: number;
@@ -14,7 +13,6 @@ interface WhatIfMissionBannerProps {
 export const WhatIfMissionBanner: React.FC<WhatIfMissionBannerProps> = ({
   gameId,
   gameTitle,
-  gameCategory,
   verdict
 }) => {
   const mission = GAME_MISSIONS[gameId] || {
@@ -24,86 +22,27 @@ export const WhatIfMissionBanner: React.FC<WhatIfMissionBannerProps> = ({
     targetMetricName: "Strategic Equilibrium"
   };
 
-  const isSolved = verdict?.isSolved ?? false;
-
+  const hasFeedback = verdict && verdict.statusText !== 'EXPLORATION ACTIVE';
   return (
-    <div className="space-y-3.5 pb-5 border-b border-white/[0.08]">
-      {/* Unboxed Mission Meta Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-        <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
-          <Target className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-          <span className="uppercase tracking-wider text-sky-400 font-semibold">Mission</span>
-          <span>·</span>
-          <span className="text-slate-200 font-medium">
-            {gameId === 999 ? 'Custom 2×2 Sandbox' : `Game ${getCurriculumNumber(gameId)}`}
-          </span>
-          {gameCategory && (
-            <>
-              <span className="hidden sm:inline">·</span>
-              <span className="hidden sm:inline text-slate-500">{gameCategory}</span>
-            </>
-          )}
-        </div>
-        <div className="text-[11px] font-mono text-slate-400">
-          Target: <span className="text-emerald-400 font-semibold">{mission.targetMetricName}</span>
+    <div className="space-y-3">
+      <div className="flex gap-2 items-start">
+        <Target aria-hidden="true" className="h-5 w-5 text-sky-300 shrink-0 mt-0.5" />
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold leading-snug text-slate-100">{mission.guidingQuestion}</h3>
+          <p className="mt-1 text-sm text-slate-300 leading-relaxed">{mission.challengeGoal}</p>
         </div>
       </div>
-
-      {/* Guiding Question Headline */}
-      <h2 className="text-[15px] sm:text-base font-bold text-slate-50 tracking-tight leading-snug">
-        {mission.guidingQuestion}
-      </h2>
-
-      {/* Live Visual Verdict Strip with Tabular Efficiency Meter */}
-      {verdict && (
-        <div
-          className={`px-3.5 py-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-            isSolved
-              ? 'bg-emerald-500/[0.07] border-emerald-500/25 text-emerald-50'
-              : 'bg-amber-500/[0.07] border-amber-500/25 text-amber-50'
-          }`}
-        >
-          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
-            {isSolved ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
-            ) : (
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className={`text-[10px] font-mono font-bold uppercase tracking-wider ${
-                    isSolved ? 'text-emerald-400' : 'text-amber-400'
-                  }`}
-                >
-                  {verdict.statusText}
-                </span>
-                <span className="text-slate-600">·</span>
-                <span className="text-xs font-semibold text-slate-100 truncate">
-                  {verdict.verdictHeadline}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-300 mt-0.5 line-clamp-1">
-                {verdict.explanation}
-              </p>
-            </div>
-          </div>
-
-          {/* Visual Equilibrium Gauge */}
-          <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center font-mono text-xs tabular-nums">
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider">Efficiency</span>
-            <div className="w-24 bg-[#090d16] rounded-full h-1.5 overflow-hidden flex border border-white/[0.06]">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ease-out ${
-                  isSolved ? 'bg-emerald-400' : 'bg-amber-400'
-                }`}
-                style={{ width: isSolved ? '100%' : '35%' }}
-              />
-            </div>
-            <span className={`text-[11px] font-bold w-9 text-right ${isSolved ? 'text-emerald-300' : 'text-amber-300'}`}>
-              {isSolved ? '100%' : '35%'}
+      {hasFeedback && (
+        <div className={`px-3.5 py-3 rounded-xl border ${verdict.isSolved
+          ? 'bg-emerald-500/[0.07] border-emerald-500/25' : 'bg-sky-500/[0.07] border-sky-500/25'}`}>
+          <div className="flex items-center flex-wrap gap-x-2 gap-y-1">
+            <span className={`inline-flex items-center gap-1 font-semibold text-xs ${verdict.isSolved ? 'text-emerald-300' : 'text-sky-300'}`}>
+              {verdict.isSolved && <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+              {verdict.statusText}
             </span>
+            <span className="text-sm font-semibold text-white">{verdict.verdictHeadline}</span>
           </div>
+          <p className="mt-1 text-sm text-slate-200 leading-relaxed">{verdict.explanation}</p>
         </div>
       )}
     </div>
@@ -114,7 +53,6 @@ export const WhatIfMathProofExpander: React.FC<WhatIfMissionBannerProps> = ({
   gameId,
   gameTitle: _gameTitle
 }) => {
-  const [isProofOpen, setIsProofOpen] = useState(false);
   const data: GamePedagogy = PEDAGOGY_DATA[gameId] || {
     role: "Strategic Decision Maker",
     objective: "Maximize expected utility while accounting for rival incentives",
@@ -132,12 +70,11 @@ export const WhatIfMathProofExpander: React.FC<WhatIfMissionBannerProps> = ({
   return (
     <details className="group border-t border-white/[0.08] pt-1">
       <summary
-        onClick={() => setIsProofOpen(!isProofOpen)}
         className="min-h-[44px] py-2.5 font-semibold text-xs text-slate-400 cursor-pointer flex items-center justify-between hover:text-slate-100 select-none transition-colors list-none"
       >
         <div className="flex items-center gap-2">
           <Sigma className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-          <span>Formal math proof, analytical assumptions &amp; mechanism design</span>
+          How the model works
         </div>
         <ChevronRight className="w-4 h-4 text-slate-500 group-open:rotate-90 transition-transform" />
       </summary>
@@ -146,7 +83,7 @@ export const WhatIfMathProofExpander: React.FC<WhatIfMissionBannerProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-white/[0.06]">
           <div className="space-y-1">
             <span className="text-[10px] font-mono font-semibold text-emerald-400 uppercase tracking-wider block">
-              Equilibrium Concept
+              Key idea
             </span>
             <p className="text-slate-300 text-xs leading-relaxed">
               {data.equilibriumConcept}
@@ -155,7 +92,7 @@ export const WhatIfMathProofExpander: React.FC<WhatIfMissionBannerProps> = ({
 
           <div className="space-y-1">
             <span className="text-[10px] font-mono font-semibold text-sky-400 uppercase tracking-wider block">
-              Policy Counterfactual
+              Try a change
             </span>
             <p className="text-slate-300 text-xs leading-relaxed">
               {data.policyIntervention}
@@ -166,9 +103,8 @@ export const WhatIfMathProofExpander: React.FC<WhatIfMissionBannerProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <span className="font-semibold text-slate-100 text-xs">
-              Formal Proof · {data.formalProof.title}
+              {data.formalProof.title}
             </span>
-            <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">Analytical Model</span>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -185,7 +121,7 @@ export const WhatIfMathProofExpander: React.FC<WhatIfMissionBannerProps> = ({
 
             <div className="lg:col-span-2 space-y-1">
               <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block font-semibold">
-                Step-by-Step Derivation
+              How to calculate it
               </span>
               <ol className="list-decimal list-inside space-y-1.5 text-slate-200 text-[11px] font-mono bg-[#090d16] p-3.5 rounded-xl border border-white/[0.06]">
                 {data.formalProof.steps.map((s, i) => (
@@ -196,7 +132,6 @@ export const WhatIfMathProofExpander: React.FC<WhatIfMissionBannerProps> = ({
           </div>
 
           <div className="px-3.5 py-2.5 bg-blue-500/[0.07] rounded-xl border border-blue-500/20 text-xs text-slate-200">
-            <span className="font-semibold text-sky-300">Conclusion: </span>
             {data.formalProof.conclusion}
           </div>
         </div>

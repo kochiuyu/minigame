@@ -1,4 +1,5 @@
 import React from 'react';
+import { beachShares } from '../missionEngine';
 
 interface TerritoryStripVisualizerProps {
   pos1: number; // e.g. 40
@@ -15,83 +16,45 @@ export const TerritoryStripVisualizer: React.FC<TerritoryStripVisualizerProps> =
   label2 = "Vendor 2",
   title = "Linear Market Territory & Spatial Competition"
 }) => {
-  // Boundary dividing customers: midpoint between pos1 and pos2
-  const midPoint = (pos1 + pos2) / 2;
-  const p1Share = Math.round(midPoint);
-  const p2Share = Math.round(100 - midPoint);
+  const { midpoint, p1Share, p2Share } = beachShares(pos1, pos2);
+  const sameSpot = pos1 === pos2;
+  const carts = [
+    { name: label1, position: pos1, share: p1Share, fill: 'bg-sky-400', text: 'text-sky-300' },
+    { name: label2, position: pos2, share: p2Share, fill: 'bg-amber-400', text: 'text-amber-300' },
+  ];
 
   return (
-    <div className="bg-slate-950 p-3 sm:p-4 rounded-2xl border border-slate-800 flex flex-col items-center select-none shadow-lg w-full">
-      <div className="flex items-center justify-between w-full border-b border-slate-800/80 pb-2 mb-2">
-        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-          <span>🏖️</span>
-          <span>{title}</span>
-        </span>
-        <span className="text-[10px] font-mono font-bold text-amber-400">
-          Midpoint Boundary: {midPoint.toFixed(1)}%
-        </span>
+    <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 w-full space-y-4">
+      <h4 className="font-semibold text-sm text-white">{title}</h4>
+      <div className="grid grid-cols-2 gap-3">
+        {carts.map((cart, i) => (
+          <div key={i} className={cart.text}>
+            <span className="block text-xs">{cart.name} · {cart.position} km</span>
+            <strong className="text-lg tabular-nums">{cart.share}%</strong>
+          </div>
+        ))}
       </div>
-
-      <div className="w-full py-4 space-y-4">
-        {/* Territory Split Bar */}
-        <div className="space-y-1.5">
-          <div className="flex justify-between text-xs font-mono font-bold">
-            <span className="text-blue-400">{label1}: {p1Share}% Market Share</span>
-            <span className="text-amber-400">{label2}: {p2Share}% Market Share</span>
-          </div>
-          <div className="w-full h-8 bg-slate-900 rounded-xl overflow-hidden border border-slate-800 flex p-0.5">
-            <div
-              className="h-full bg-gradient-to-r from-blue-600 to-sky-500 rounded-lg transition-all duration-300 flex items-center justify-start pl-2 text-[10px] font-mono font-bold text-white shadow-xs"
-              style={{ width: `${p1Share}%` }}
-            >
-              {p1Share > 15 && `${p1Share}%`}
+      <div aria-hidden="true" className="space-y-1">
+        <div className="relative h-10">
+          {carts.map((cart, i) => (
+            <div key={i} style={{ left: `${cart.position}%` }} className={`absolute -translate-x-1/2 flex flex-col items-center ${i ? 'top-5' : 'top-0'}`}>
+              <span className={`rounded-full w-3 h-3 ${cart.fill}`} />
+              <span className={`w-px ${i ? 'h-3' : 'h-8'} ${cart.fill}`} />
             </div>
-            <div
-              className="h-full bg-gradient-to-r from-amber-500 to-yellow-400 rounded-lg transition-all duration-300 flex items-center justify-end pr-2 text-[10px] font-mono font-bold text-slate-950 shadow-xs"
-              style={{ width: `${p2Share}%` }}
-            >
-              {p2Share > 15 && `${p2Share}%`}
-            </div>
-          </div>
+          ))}
         </div>
-
-        {/* Spatial Beach Track with Moving Carts */}
-        <div className="relative w-full h-12 bg-slate-900/90 rounded-xl border border-slate-800 flex items-center px-4">
-          {/* Center 50% Median Line */}
-          <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-amber-500/40 border-r border-dashed border-amber-400" />
-          <span className="absolute left-1/2 -top-3.5 -translate-x-1/2 text-[9px] font-mono text-amber-400 font-bold">
-            50% Median Nash
-          </span>
-
-          {/* Cart 1 Marker */}
-          <div
-            className="absolute -translate-x-1/2 transition-all duration-200 flex flex-col items-center"
-            style={{ left: `${pos1}%` }}
-          >
-            <span className="text-base">🍦</span>
-            <span className="text-[9px] font-mono font-bold text-blue-400 bg-slate-950 px-1 rounded border border-blue-800">
-              {pos1}%
-            </span>
-          </div>
-
-          {/* Cart 2 Marker */}
-          <div
-            className="absolute -translate-x-1/2 transition-all duration-200 flex flex-col items-center"
-            style={{ left: `${pos2}%` }}
-          >
-            <span className="text-base">🍧</span>
-            <span className="text-[9px] font-mono font-bold text-amber-400 bg-slate-950 px-1 rounded border border-amber-800">
-              {pos2}%
-            </span>
-          </div>
+        <div className={`flex rounded-md overflow-hidden h-4 ${pos1 > pos2 ? 'flex-row-reverse' : ''}`}>
+          {carts.map((cart, i) => (
+            <div key={i} className={cart.fill} style={{ width: `${cart.share}%` }} />
+          ))}
+        </div>
+        <div className="flex justify-between text-xs text-slate-400">
+          <span>0 km</span><span>50 km</span><span>100 km</span>
         </div>
       </div>
-
-      <div className="flex items-center justify-between w-full text-[10px] text-slate-400 font-mono pt-1 border-t border-slate-900 mt-1">
-        <span>0% West Coast</span>
-        <span className="text-emerald-400 font-bold">Minimum Differentiation: Both at 50%</span>
-        <span>100% East Coast</span>
-      </div>
+      <p className="text-sm text-slate-300">{sameSpot
+        ? 'At the same location, the two carts split all customers equally.'
+        : `Customers choose the nearer cart. The boundary falls halfway between the carts, at ${midpoint} km.`}</p>
     </div>
   );
 };
